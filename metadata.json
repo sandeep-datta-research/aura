@@ -1,0 +1,6 @@
+{
+  "name": "AURA",
+  "description": "Your music. Your universe. A unified multi-provider music streaming platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

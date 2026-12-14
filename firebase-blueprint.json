@@ -1,0 +1,204 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile for AURA.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "photoURL": { "type": "string", "maxLength": 512 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "createdAt", "updatedAt"]
+    },
+    "UserPreferences": {
+      "title": "UserPreferences",
+      "description": "Playback, appearance, and audio equalizer settings for a user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "density": { "type": "string", "enum": ["comfortable", "compact"] },
+        "reducedMotion": { "type": "boolean" },
+        "autoplay": { "type": "boolean" },
+        "defaultShuffle": { "type": "boolean" },
+        "defaultRepeat": { "type": "string", "enum": ["off", "all", "one"] },
+        "normalizeVolume": { "type": "boolean" },
+        "eqEnabled": { "type": "boolean" },
+        "eqPreset": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "eqBands": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "density", "reducedMotion", "autoplay", "defaultShuffle", "defaultRepeat", "normalizeVolume", "eqEnabled", "eqPreset", "eqBands", "updatedAt"]
+    },
+    "ProviderConnection": {
+      "title": "ProviderConnection",
+      "description": "Non-secret provider connection metadata for a user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "provider": { "type": "string", "enum": ["audius", "internet_archive", "jamendo", "local", "spotify", "soundcloud", "apple_music", "jiosaavn"] },
+        "connected": { "type": "boolean" },
+        "displayHandle": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "provider", "connected", "updatedAt"]
+    },
+    "LibraryItem": {
+      "title": "LibraryItem",
+      "description": "Saved or favourited normalized track in a user's unified library.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "trackKey": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "provider": { "type": "string", "enum": ["audius", "internet_archive", "jamendo", "local", "spotify", "soundcloud", "apple_music", "jiosaavn"] },
+        "providerTrackId": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "artist": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "album": { "type": "string", "maxLength": 200 },
+        "artworkUrl": { "type": "string", "maxLength": 1000 },
+        "durationSeconds": { "type": "number" },
+        "playabilityStatus": { "type": "string", "enum": ["playable", "preview_only", "requires_auth", "requires_premium", "unavailable"] },
+        "externalUrl": { "type": "string", "maxLength": 1000 },
+        "isFavourite": { "type": "boolean" },
+        "isSaved": { "type": "boolean" },
+        "savedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "trackKey", "provider", "providerTrackId", "title", "artist", "durationSeconds", "playabilityStatus", "isFavourite", "isSaved", "savedAt", "updatedAt"]
+    },
+    "FavouriteArtist": {
+      "title": "FavouriteArtist",
+      "description": "Followed or favourited artist in a user's library.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "artistKey": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "provider": { "type": "string", "enum": ["audius", "internet_archive", "jamendo", "local", "spotify", "soundcloud", "apple_music", "jiosaavn"] },
+        "providerArtistId": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "handle": { "type": "string", "maxLength": 120 },
+        "artworkUrl": { "type": "string", "maxLength": 1000 },
+        "followerCount": { "type": "number" },
+        "externalUrl": { "type": "string", "maxLength": 1000 },
+        "followedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "artistKey", "provider", "providerArtistId", "name", "followedAt"]
+    },
+    "SavedAlbum": {
+      "title": "SavedAlbum",
+      "description": "Saved album collection in a user's library.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "albumKey": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "provider": { "type": "string", "enum": ["audius", "internet_archive", "jamendo", "local", "spotify", "soundcloud", "apple_music", "jiosaavn"] },
+        "providerAlbumId": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "artist": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "artworkUrl": { "type": "string", "maxLength": 1000 },
+        "trackCount": { "type": "number" },
+        "releaseDate": { "type": "string", "maxLength": 64 },
+        "externalUrl": { "type": "string", "maxLength": 1000 },
+        "savedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "albumKey", "provider", "providerAlbumId", "title", "artist", "savedAt"]
+    },
+    "Playlist": {
+      "title": "Playlist",
+      "description": "User-created cross-provider playlist.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 500 },
+        "artworkUrl": { "type": "string", "maxLength": 1000 },
+        "trackCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "trackCount", "createdAt", "updatedAt"]
+    },
+    "PlaylistItem": {
+      "title": "PlaylistItem",
+      "description": "Track entry belonging to a user playlist.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "playlistId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "position": { "type": "number" },
+        "trackKey": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "provider": { "type": "string", "enum": ["audius", "internet_archive", "jamendo", "local", "spotify", "soundcloud", "apple_music", "jiosaavn"] },
+        "providerTrackId": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "artist": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "album": { "type": "string", "maxLength": 200 },
+        "artworkUrl": { "type": "string", "maxLength": 1000 },
+        "durationSeconds": { "type": "number" },
+        "playabilityStatus": { "type": "string", "enum": ["playable", "preview_only", "requires_auth", "requires_premium", "unavailable"] },
+        "externalUrl": { "type": "string", "maxLength": 1000 },
+        "addedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "playlistId", "position", "trackKey", "provider", "providerTrackId", "title", "artist", "durationSeconds", "playabilityStatus", "addedAt"]
+    },
+    "ListeningHistoryItem": {
+      "title": "ListeningHistoryItem",
+      "description": "Recently played track event for a user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "trackKey": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "provider": { "type": "string", "enum": ["audius", "internet_archive", "jamendo", "local", "spotify", "soundcloud", "apple_music", "jiosaavn"] },
+        "providerTrackId": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "artist": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "album": { "type": "string", "maxLength": 200 },
+        "artworkUrl": { "type": "string", "maxLength": 1000 },
+        "durationSeconds": { "type": "number" },
+        "playabilityStatus": { "type": "string", "enum": ["playable", "preview_only", "requires_auth", "requires_premium", "unavailable"] },
+        "externalUrl": { "type": "string", "maxLength": 1000 },
+        "playedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "trackKey", "provider", "providerTrackId", "title", "artist", "durationSeconds", "playabilityStatus", "playedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profile document."
+    },
+    "/users/{userId}/preferences/{prefId}": {
+      "schema": { "$ref": "#/entities/UserPreferences" },
+      "description": "User playback, appearance, and equalizer settings."
+    },
+    "/users/{userId}/providers/{providerId}": {
+      "schema": { "$ref": "#/entities/ProviderConnection" },
+      "description": "Connected provider metadata per user."
+    },
+    "/users/{userId}/library/{itemId}": {
+      "schema": { "$ref": "#/entities/LibraryItem" },
+      "description": "Saved and favourited tracks in user's library."
+    },
+    "/users/{userId}/artists/{artistId}": {
+      "schema": { "$ref": "#/entities/FavouriteArtist" },
+      "description": "Followed and favourited artists in user's library."
+    },
+    "/users/{userId}/albums/{albumId}": {
+      "schema": { "$ref": "#/entities/SavedAlbum" },
+      "description": "Saved albums in user's library."
+    },
+    "/users/{userId}/playlists/{playlistId}": {
+      "schema": { "$ref": "#/entities/Playlist" },
+      "description": "User-created playlists."
+    },
+    "/users/{userId}/playlists/{playlistId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/PlaylistItem" },
+      "description": "Tracks inside a user playlist."
+    },
+    "/users/{userId}/history/{historyId}": {
+      "schema": { "$ref": "#/entities/ListeningHistoryItem" },
+      "description": "User listening history entries."
+    }
+  }
+}
