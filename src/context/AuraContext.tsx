@@ -110,6 +110,7 @@ const INITIAL_PROVIDERS: ProviderStatusMap = {
   apple_music: { connected: false, configured: false },
   soundcloud: { connected: false, configured: false },
   jiosaavn: { connected: false, configured: false },
+  youtube_music: { connected: false, configured: false },
 };
 
 interface AuraContextValue {
