@@ -87,7 +87,7 @@ export function registerInnerTubeXRoutes(app: Express): void {
     }
 
     const controller = new AbortController();
-    req.on('close', () => controller.abort());
+    res.on('close', () => { if (!res.writableEnded) controller.abort(); });
     try {
       const extractResponse = await fetch(new URL(`/v1/extract/${videoId}`, config.baseUrl), {
         headers: serviceHeaders(config.token),
