@@ -44,7 +44,7 @@ app.get('/healthz', (_req, res) => {
 const BASE_COOKIE_OPTIONS = {
   httpOnly: true,
   secure: true,
-  sameSite: 'none' as const,
+  sameSite: 'lax' as const,
   path: '/',
 };
 
@@ -340,8 +340,9 @@ app.get(['/auth/callback', '/auth/callback/'], async (req, res) => {
       };
     }
 
-    const existingSid = req.cookies?.[SESSION_COOKIE_NAME] as string | undefined;
-    const sessionId = existingSid || crypto.randomBytes(32).toString('hex');
+    // Always rotate the session identifier after OAuth authentication. Never
+    // adopt a caller-supplied cookie value (session-fixation protection).
+    const sessionId = crypto.randomBytes(32).toString('hex');
     saveProviderToken(sessionId, provider, tokenRecord);
 
     res.cookie(SESSION_COOKIE_NAME, sessionId, {
