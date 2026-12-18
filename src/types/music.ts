@@ -6,7 +6,8 @@ export type ProviderId =
   | 'spotify'
   | 'soundcloud'
   | 'apple_music'
-  | 'jiosaavn';
+  | 'jiosaavn'
+  | 'youtube_music';
 
 export type PlayabilityStatus =
   | 'playable'
@@ -213,6 +214,7 @@ export const PROVIDER_LABELS: Record<ProviderId, string> = {
   soundcloud: 'SoundCloud',
   apple_music: 'Apple Music',
   jiosaavn: 'JioSaavn',
+  youtube_music: 'YouTube Music',
 };
 
 export const PLAYABILITY_LABELS: Record<PlayabilityStatus, string> = {
