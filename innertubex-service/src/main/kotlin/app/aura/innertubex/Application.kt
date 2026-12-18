@@ -8,15 +8,12 @@ import com.metrolist.innertubex.extraction.AudioQuality
 import com.metrolist.innertubex.extraction.ContentHints
 import com.metrolist.innertubex.extraction.InnerTubeExtractor
 import com.metrolist.innertubex.extraction.YtConfigParserImpl
-import com.metrolist.innertubex.models.YouTubeClient
 import com.metrolist.innertubex.pages.SearchFilter
 import com.metrolist.innertubex.pages.SongItem
-import com.metrolist.innertubex.pages.albumPage
-import com.metrolist.innertubex.pages.artistPage
 import com.metrolist.innertubex.pages.lyricsForVideo
 import com.metrolist.innertubex.pages.searchPage
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.cio.CIO
+import io.ktor.client.engine.cio.CIO as ClientCIO
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.server.application.*
 import io.ktor.server.cio.*
@@ -63,10 +60,10 @@ data class ExtractResponse(
     val expiresAt: String?,
 )
 
-private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
+private val jsonConfig = Json { ignoreUnknownKeys = true; explicitNulls = false }
 private val serviceToken = System.getenv("INNERTUBEX_SERVICE_TOKEN").orEmpty()
 
-private val httpClient = HttpClient(CIO) {
+private val httpClient = HttpClient(ClientCIO) {
     install(HttpTimeout) {
         connectTimeoutMillis = 10_000
         requestTimeoutMillis = 35_000
@@ -107,7 +104,7 @@ fun main() {
 }
 
 fun Application.module() {
-    install(ContentNegotiation) { json(json) }
+    install(ContentNegotiation) { json(jsonConfig) }
 
     routing {
         get("/healthz") {
