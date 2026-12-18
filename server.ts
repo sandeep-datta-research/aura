@@ -21,21 +21,37 @@ import {
 dotenv.config();
 
 const app = express();
+app.disable('x-powered-by');
 app.set('trust proxy', 1);
-app.use(express.json());
+
+// Apply conservative browser security headers to API and application responses.
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+  next();
+});
+app.use(express.json({ limit: '64kb' }));
 app.use(cookieParser());
+
+// Liveness endpoint for hosting platforms and uptime monitors.
+app.get('/healthz', (_req, res) => {
+  res.status(200).json({ status: 'ok' });
+});
 
 const BASE_COOKIE_OPTIONS = {
   httpOnly: true,
   secure: true,
-  sameSite: 'none' as const,
+  sameSite: 'lax' as const,
   path: '/',
 };
 
 const STATE_COOKIE_BASE = {
   httpOnly: true,
   secure: true,
-  sameSite: 'none' as const,
+  sameSite: 'lax' as const,
   path: '/auth/callback',
 };
 
@@ -324,8 +340,9 @@ app.get(['/auth/callback', '/auth/callback/'], async (req, res) => {
       };
     }
 
-    const existingSid = req.cookies?.[SESSION_COOKIE_NAME] as string | undefined;
-    const sessionId = existingSid || crypto.randomBytes(32).toString('hex');
+    // Always rotate the session identifier after OAuth authentication. Never
+    // adopt a caller-supplied cookie value (session-fixation protection).
+    const sessionId = crypto.randomBytes(32).toString('hex');
     saveProviderToken(sessionId, provider, tokenRecord);
 
     res.cookie(SESSION_COOKIE_NAME, sessionId, {
@@ -995,6 +1012,17 @@ app.get('/api/lyrics/search', async (req, res) => {
 
 async function startServer() {
   const port = Number(process.env['PORT'] || 3000);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error('PORT must be a valid TCP port');
+  }
+  if (process.env['NODE_ENV'] === 'production') {
+    const appUrl = process.env['APP_URL'];
+    if (!appUrl) throw new Error('APP_URL must be configured in production');
+    const parsedAppUrl = new URL(appUrl);
+    if (parsedAppUrl.protocol !== 'https:') {
+      throw new Error('APP_URL must use HTTPS in production');
+    }
+  }
   if (process.env['NODE_ENV'] !== 'production') {
     const vite = await createViteServer({
       server: { middlewareMode: true },
