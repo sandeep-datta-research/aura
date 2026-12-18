@@ -51,7 +51,7 @@ const BASE_COOKIE_OPTIONS = {
 const STATE_COOKIE_BASE = {
   httpOnly: true,
   secure: true,
-  sameSite: 'none' as const,
+  sameSite: 'lax' as const,
   path: '/auth/callback',
 };
 
