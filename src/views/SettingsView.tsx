@@ -31,6 +31,7 @@ const CAPABILITY_ORDER: ProviderId[] = [
   'soundcloud',
   'apple_music',
   'jiosaavn',
+  'youtube_music',
 ];
 
 export function SettingsView() {
