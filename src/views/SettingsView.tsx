@@ -615,6 +615,21 @@ export function SettingsView() {
             </span>
           </div>
 
+          {/* YouTube Music / InnerTubeX */}
+          <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <p className="text-sm font-medium text-[#F4F4F6]">YouTube Music (InnerTubeX)</p>
+              <p className="text-xs text-[#A1A1AA] mt-0.5">
+                {providers.youtube_music.connected
+                  ? 'Connected through the private AURA InnerTubeX service.'
+                  : 'Deploy innertubex-service and set INNERTUBEX_SERVICE_URL plus INNERTUBEX_SERVICE_TOKEN.'}
+              </p>
+            </div>
+            <span className={`text-xs font-medium ${providers.youtube_music.connected ? 'text-[#38BDF8]' : 'text-[#71717A]'}`}>
+              {providers.youtube_music.connected ? 'Configured' : 'Not configured'}
+            </span>
+          </div>
+
           {/* OAuth Redirect URI Helper */}
           <div className="p-5 bg-[#0B0B0E] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="min-w-0">
