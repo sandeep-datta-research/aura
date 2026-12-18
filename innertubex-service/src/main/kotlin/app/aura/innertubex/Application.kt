@@ -1,0 +1,200 @@
+package app.aura.innertubex
+
+import com.metrolist.innertubex.InnerTube
+import com.metrolist.innertubex.cipher.PlayerConfigRepository
+import com.metrolist.innertubex.cipher.RemotePlayerConfigStore
+import com.metrolist.innertubex.cipher.YouTubeCipherService
+import com.metrolist.innertubex.extraction.AudioQuality
+import com.metrolist.innertubex.extraction.ContentHints
+import com.metrolist.innertubex.extraction.InnerTubeExtractor
+import com.metrolist.innertubex.extraction.YtConfigParserImpl
+import com.metrolist.innertubex.models.YouTubeClient
+import com.metrolist.innertubex.pages.SearchFilter
+import com.metrolist.innertubex.pages.SongItem
+import com.metrolist.innertubex.pages.albumPage
+import com.metrolist.innertubex.pages.artistPage
+import com.metrolist.innertubex.pages.lyricsForVideo
+import com.metrolist.innertubex.pages.searchPage
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.cio.CIO
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.server.application.*
+import io.ktor.server.cio.*
+import io.ktor.server.engine.*
+import io.ktor.server.plugins.contentnegotiation.*
+import io.ktor.server.response.*
+import io.ktor.server.request.*
+import io.ktor.server.routing.*
+import io.ktor.http.*
+import io.ktor.serialization.kotlinx.json.*
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+@Serializable
+data class MusicTrack(
+    val id: String,
+    val title: String,
+    val artist: String,
+    val album: String? = null,
+    val artworkUrl: String? = null,
+    val durationSeconds: Int = 0,
+    val externalUrl: String,
+)
+
+@Serializable
+data class SearchResponse(
+    val tracks: List<MusicTrack>,
+    val artists: List<String> = emptyList(),
+    val albums: List<String> = emptyList(),
+    val playlists: List<String> = emptyList(),
+)
+
+@Serializable
+data class LyricsResponse(
+    val videoId: String,
+    val lyrics: String?,
+)
+
+@Serializable
+data class ExtractResponse(
+    val audioUrl: String,
+    val headers: Map<String, String>,
+    val mimeType: String?,
+    val expiresAt: String?,
+)
+
+private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
+private val serviceToken = System.getenv("INNERTUBEX_SERVICE_TOKEN").orEmpty()
+
+private val httpClient = HttpClient(CIO) {
+    install(HttpTimeout) {
+        connectTimeoutMillis = 10_000
+        requestTimeoutMillis = 35_000
+        socketTimeoutMillis = 35_000
+    }
+}
+private val innerTube = InnerTube(httpClient)
+private val playerConfigStore = RemotePlayerConfigStore(
+    httpClient = httpClient,
+    repository = PlayerConfigRepository.disabled(),
+)
+private val cipherService = YouTubeCipherService(httpClient, playerConfigStore)
+private val extractor = InnerTubeExtractor(
+    configParser = YtConfigParserImpl(
+        httpClient = httpClient,
+        innerTube = innerTube,
+        remotePlayerConfigStore = playerConfigStore,
+        cipherService = cipherService,
+    ),
+    cipherService = cipherService,
+    innerTube = innerTube,
+)
+
+private fun ApplicationCall.isAuthorized(): Boolean {
+    if (serviceToken.isBlank()) return false
+    val supplied = request.headers[HttpHeaders.Authorization]
+        ?.removePrefix("Bearer ")
+        ?.trim()
+        .orEmpty()
+    return supplied.isNotBlank() && supplied == serviceToken
+}
+
+private fun validVideoId(value: String): Boolean = Regex("^[A-Za-z0-9_-]{11}$").matches(value)
+
+fun main() {
+    val port = System.getenv("PORT")?.toIntOrNull() ?: 8080
+    embeddedServer(CIO, host = "0.0.0.0", port = port, module = Application::module).start(wait = true)
+}
+
+fun Application.module() {
+    install(ContentNegotiation) { json(json) }
+
+    routing {
+        get("/healthz") {
+            call.respond(mapOf("status" to "ok", "provider" to "youtube_music"))
+        }
+
+        get("/v1/search") {
+            if (!call.isAuthorized()) {
+                call.respond(HttpStatusCode.Unauthorized)
+                return@get
+            }
+            val query = call.request.queryParameters["q"]?.trim()?.take(120).orEmpty()
+            if (query.isBlank()) {
+                call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Query is required"))
+                return@get
+            }
+            try {
+                val page = innerTube.searchPage(query, SearchFilter.SONGS)
+                val tracks = page.items.filterIsInstance<SongItem>().take(25).map { song ->
+                    MusicTrack(
+                        id = song.id,
+                        title = song.title,
+                        artist = song.artists.joinToString(", ") { it.name }.ifBlank { "YouTube Music" },
+                        album = song.album?.name,
+                        artworkUrl = song.thumbnail,
+                        durationSeconds = song.durationSeconds ?: 0,
+                        externalUrl = "https://music.youtube.com/watch?v=${song.id}",
+                    )
+                }
+                call.respond(SearchResponse(tracks = tracks))
+            } catch (error: Exception) {
+                call.application.log.warn("InnerTubeX search failed", error)
+                call.respond(HttpStatusCode.BadGateway, mapOf("error" to "YouTube Music search is temporarily unavailable"))
+            }
+        }
+
+        get("/v1/lyrics/{videoId}") {
+            if (!call.isAuthorized()) {
+                call.respond(HttpStatusCode.Unauthorized)
+                return@get
+            }
+            val videoId = call.parameters["videoId"].orEmpty()
+            if (!validVideoId(videoId)) {
+                call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid video ID"))
+                return@get
+            }
+            try {
+                val lyrics = innerTube.lyricsForVideo(videoId)?.text
+                call.respond(LyricsResponse(videoId, lyrics))
+            } catch (error: Exception) {
+                call.application.log.warn("InnerTubeX lyrics lookup failed", error)
+                call.respond(HttpStatusCode.BadGateway, mapOf("error" to "Lyrics lookup failed"))
+            }
+        }
+
+        get("/v1/extract/{videoId}") {
+            if (!call.isAuthorized()) {
+                call.respond(HttpStatusCode.Unauthorized)
+                return@get
+            }
+            val videoId = call.parameters["videoId"].orEmpty()
+            if (!validVideoId(videoId)) {
+                call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid video ID"))
+                return@get
+            }
+            try {
+                val stream = extractor.extract(
+                    videoId = videoId,
+                    hints = ContentHints(wantVideo = false),
+                    audioQuality = AudioQuality.HIGH,
+                )
+                if (stream == null) {
+                    call.respond(HttpStatusCode.NotFound, mapOf("error" to "No playable audio stream was found"))
+                    return@get
+                }
+                call.respond(
+                    ExtractResponse(
+                        audioUrl = stream.audioUrl,
+                        headers = stream.headers,
+                        mimeType = stream.mimeType,
+                        expiresAt = stream.expiresAt?.toString(),
+                    ),
+                )
+            } catch (error: Exception) {
+                call.application.log.warn("InnerTubeX extraction failed", error)
+                call.respond(HttpStatusCode.BadGateway, mapOf("error" to "Audio extraction failed"))
+            }
+        }
+    }
+}
