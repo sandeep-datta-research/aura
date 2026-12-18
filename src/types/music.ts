@@ -202,7 +202,7 @@ export interface LyricsResult {
   plainLyrics: string | null;
   syncedLyrics: string | null;
   lines: LyricsLine[];
-  source: 'lrclib';
+  source: 'lrclib' | 'youtube_music';
 }
 
 export const PROVIDER_LABELS: Record<ProviderId, string> = {
