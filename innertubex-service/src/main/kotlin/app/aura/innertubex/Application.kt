@@ -61,7 +61,12 @@ data class ExtractResponse(
 )
 
 private val jsonConfig = Json { ignoreUnknownKeys = true; explicitNulls = false }
-private val serviceToken = System.getenv("INNERTUBEX_SERVICE_TOKEN").orEmpty()
+private val serviceToken = System.getenv("INNERTUBEX_SERVICE_TOKEN")
+    ?.trim()
+    ?.also { require(it.toByteArray(Charsets.UTF_8).size >= 32) {
+        "INNERTUBEX_SERVICE_TOKEN must contain at least 32 bytes"
+    } }
+    ?: error("INNERTUBEX_SERVICE_TOKEN must be configured")
 
 private val httpClient = HttpClient(ClientCIO) {
     install(HttpTimeout) {
@@ -88,12 +93,7 @@ private val extractor = InnerTubeExtractor(
 )
 
 private fun ApplicationCall.isAuthorized(): Boolean {
-    if (serviceToken.isBlank()) return false
-    val supplied = request.headers[HttpHeaders.Authorization]
-        ?.removePrefix("Bearer ")
-        ?.trim()
-        .orEmpty()
-    return supplied.isNotBlank() && supplied == serviceToken
+    return ServiceAuth.isAuthorized(serviceToken, request.headers["X-InnerTubeX-Service-Token"])
 }
 
 private fun validVideoId(value: String): Boolean = Regex("^[A-Za-z0-9_-]{11}$").matches(value)

@@ -16,7 +16,29 @@ function getServiceConfig() {
 }
 
 function serviceHeaders(token: string): HeadersInit {
-  return { Authorization: `Bearer ${token}`, Accept: 'application/json' };
+  return { 'X-InnerTubeX-Service-Token': token, Accept: 'application/json' };
+}
+
+let cachedIdentityToken: { audience: string; token: string; expiresAt: number } | null = null;
+
+async function serviceRequestHeaders(token: string, audience: string): Promise<HeadersInit> {
+  const headers = new Headers(serviceHeaders(token));
+  if (process.env['NODE_ENV'] !== 'production') return headers;
+
+  if (!cachedIdentityToken || cachedIdentityToken.audience !== audience || cachedIdentityToken.expiresAt <= Date.now()) {
+    const metadataUrl = new URL('http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity');
+    metadataUrl.searchParams.set('audience', audience);
+    const response = await fetch(metadataUrl, {
+      headers: { 'Metadata-Flavor': 'Google' },
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!response.ok) throw new Error('Cloud Run identity token request failed');
+    const identityToken = (await response.text()).trim();
+    if (!identityToken) throw new Error('Cloud Run returned an empty identity token');
+    cachedIdentityToken = { audience, token: identityToken, expiresAt: Date.now() + 50 * 60 * 1000 };
+  }
+  headers.set('Authorization', `Bearer ${cachedIdentityToken.token}`);
+  return headers;
 }
 
 export function isInnerTubeXConfigured(): boolean {
@@ -39,7 +61,7 @@ export function registerInnerTubeXRoutes(app: Express): void {
       const target = new URL('/v1/search', config.baseUrl);
       target.searchParams.set('q', query);
       const upstream = await fetch(target, {
-        headers: serviceHeaders(config.token),
+        headers: await serviceRequestHeaders(config.token, config.baseUrl),
         signal: AbortSignal.timeout(15_000),
       });
       const payload = await upstream.json().catch(() => ({ error: 'Invalid provider response' }));
@@ -63,7 +85,7 @@ export function registerInnerTubeXRoutes(app: Express): void {
     }
     try {
       const upstream = await fetch(new URL(`/v1/lyrics/${videoId}`, config.baseUrl), {
-        headers: serviceHeaders(config.token),
+        headers: await serviceRequestHeaders(config.token, config.baseUrl),
         signal: AbortSignal.timeout(12_000),
       });
       const payload = await upstream.json().catch(() => ({ error: 'Invalid provider response' }));
@@ -90,7 +112,7 @@ export function registerInnerTubeXRoutes(app: Express): void {
     res.on('close', () => { if (!res.writableEnded) controller.abort(); });
     try {
       const extractResponse = await fetch(new URL(`/v1/extract/${videoId}`, config.baseUrl), {
-        headers: serviceHeaders(config.token),
+        headers: await serviceRequestHeaders(config.token, config.baseUrl),
         signal: AbortSignal.timeout(35_000),
       });
       const extraction = await extractResponse.json() as {

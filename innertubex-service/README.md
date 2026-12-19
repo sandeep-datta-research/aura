@@ -12,18 +12,18 @@ This is an isolated JVM service that wraps the GPL-3.0 InnerTubeX library. It is
 ## Environment
 
 - `PORT` (default 8080)
-- `INNERTUBEX_SERVICE_TOKEN` (required; use a long random secret)
+- `INNERTUBEX_SERVICE_TOKEN` (required; at least 32 UTF-8 bytes). The process exits at startup if it is missing or too short.
 
 ## Endpoints
 
-All `/v1/*` endpoints require `Authorization: Bearer <INNERTUBEX_SERVICE_TOKEN>`.
+All `/v1/*` endpoints require the `X-InnerTubeX-Service-Token` header. On Cloud Run, the service also requires IAM authentication: AURA obtains a short-lived identity token from the Cloud Run metadata server, while the service checks the shared token with a constant-time comparison. `/healthz` is an unauthenticated liveness probe and does not report provider readiness.
 
 - `GET /healthz`
 - `GET /v1/search?q=...` — song search and normalized metadata
 - `GET /v1/lyrics/:videoId` — plain YouTube Music lyrics
 - `GET /v1/extract/:videoId` — short-lived audio URL and required upstream headers
 
-The AURA Node server is responsible for authenticating browser requests, validating YouTube video IDs, and proxying audio bytes with Range support. Never log or persist extracted URLs or their headers; they expire and may contain signed query parameters.
+The AURA Node server is responsible for authenticating browser requests, validating YouTube video IDs, and proxying audio bytes with Range support. Never log or persist extracted URLs or their headers; they expire and may contain signed query parameters. In production, Cloud Run IAM restricts invocation to AURA's runtime identity. Local deployments use the shared service token directly.
 
 ## Build
 
@@ -33,7 +33,9 @@ gradle installDist
 
 ## Deployment
 
-Build and deploy this directory as a separate container service. Configure `INNERTUBEX_SERVICE_TOKEN` in the service's secret manager. Set the same token and the service's private HTTPS URL as `INNERTUBEX_SERVICE_TOKEN` and `INNERTUBEX_SERVICE_URL` in AURA.
+Build and deploy this directory as a separate container service. Store `INNERTUBEX_SERVICE_TOKEN` in Secret Manager and grant access only to the runtime identities for AURA and this service. Configure the same secret reference in both services and set the InnerTubeX HTTPS URL in AURA as `INNERTUBEX_SERVICE_URL`.
+
+From the repository root, `deploy/install-innertubex.ps1` can build and deploy the service, create a 48-byte random token in Secret Manager when the secret does not exist, and attach the same secret to an existing AURA Cloud Run service. It does not print or write the token value to a file. The script requires authenticated Google Cloud CLI access and applicable project permissions.
 
 ## Licensing and service terms
 
