@@ -204,8 +204,10 @@ fun Application.module() {
                 val reason = (error as? StreamResolveException)?.reason?.name
                     ?: error::class.simpleName
                     ?: "UnknownException"
+                val causes = generateSequence(error as Throwable?) { it.cause }
+                    .take(5).joinToString(",") { it::class.simpleName ?: "UnknownException" }
                 System.err.println("InnerTubeX extraction failed ($reason)")
-                call.respond(HttpStatusCode.BadGateway, mapOf("error" to "Audio extraction failed", "reason" to reason))
+                call.respond(HttpStatusCode.BadGateway, mapOf("error" to "Audio extraction failed", "reason" to reason, "causes" to causes))
             }
         }
     }
