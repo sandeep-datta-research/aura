@@ -108,23 +108,29 @@ internal data class ResolvedAudio(val audioUrl: String, val headers: Map<String,
 
 // A limited fallback for public, directly playable formats. Never return a
 // restricted response, ciphered URL, or a format requiring another protocol.
-private suspend fun classicAudio(videoId: String): ResolvedAudio? = withTimeoutOrNull(8_000) {
-    try {
-        val response = innerTube.player(YouTubeClient.IOS, videoId)
-        if (!response.status.isSuccess()) return@withTimeoutOrNull null
-        val player = response.body<PlayerResponse>()
-        if (player.playabilityStatus.status != "OK") return@withTimeoutOrNull null
-        val formats = player.streamingData?.adaptiveFormats.orEmpty()
-        val format = formats.filter { it.isAudio && it.mimeType.startsWith("audio/") &&
-            it.url?.let(::approvedMediaUrl) == true && it.signatureCipher == null && it.cipher == null &&
-            !Regex("[?&]n=").containsMatchIn(it.url.orEmpty()) }
-            .maxByOrNull { it.averageBitrate ?: it.bitrate } ?: return@withTimeoutOrNull null
-        ResolvedAudio(format.url!!, mapOf("User-Agent" to YouTubeClient.IOS.userAgent), format.mimeType, null)
-    } catch (error: CancellationException) {
-        throw error
-    } catch (_: Exception) {
-        null
+private suspend fun classicAudio(videoId: String): ResolvedAudio? {
+    for (client in listOf(YouTubeClient.IOS, YouTubeClient.ANDROID_VR_1_65_10)) {
+        val result = withTimeoutOrNull(4_000) {
+            try {
+                val response = innerTube.player(client, videoId)
+                if (!response.status.isSuccess()) return@withTimeoutOrNull null
+                val player = response.body<PlayerResponse>()
+                if (player.playabilityStatus.status != "OK") return@withTimeoutOrNull null
+                val format = player.streamingData?.adaptiveFormats.orEmpty().filter {
+                    it.isAudio && it.mimeType.startsWith("audio/") && it.url?.let(::approvedMediaUrl) == true &&
+                        it.signatureCipher.isNullOrBlank() && it.cipher.isNullOrBlank() &&
+                        !Regex("[?&]n=").containsMatchIn(it.url.orEmpty())
+                }.maxByOrNull { it.averageBitrate ?: it.bitrate } ?: return@withTimeoutOrNull null
+                ResolvedAudio(format.url!!, mapOf("User-Agent" to client.userAgent), format.mimeType, null)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                null
+            }
+        }
+        if (result != null) return result
     }
+    return null
 }
 
 private suspend fun resolveAudio(videoId: String): ResolvedAudio? {

@@ -13,6 +13,7 @@ import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import io.ktor.utils.io.*
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Semaphore
 import java.net.URI
 
 internal fun approvedMediaUrl(value: String): Boolean = runCatching {
@@ -36,6 +37,20 @@ private val mediaClient = HttpClient(CIO) {
     }
 }
 private val allowedRequestHeaders = setOf("user-agent", "referer", "origin", "accept", "accept-language")
+private val resolutionSlots = Semaphore(4)
+private val cache = LinkedHashMap<String, Pair<Long, ResolvedAudio>>(128, 0.75f, true)
+
+private fun cachedAudio(id: String): ResolvedAudio? = synchronized(cache) {
+    val entry = cache[id] ?: return@synchronized null
+    if (entry.first <= System.currentTimeMillis()) { cache.remove(id); null } else entry.second
+}
+
+private fun cacheAudio(id: String, audio: ResolvedAudio) = synchronized(cache) {
+    cache[id] = (System.currentTimeMillis() + 30_000L) to audio
+    while (cache.size > 128) cache.remove(cache.keys.first())
+}
+
+private fun invalidateAudio(id: String) = synchronized(cache) { cache.remove(id) }
 
 internal fun Route.installAudioStreamRoute(
     authorized: (ApplicationCall) -> Boolean,
@@ -55,7 +70,17 @@ internal fun Route.installAudioStreamRoute(
         }
         var responding = false
         try {
-            val stream = resolve(id)
+            val stream = cachedAudio(id) ?: run {
+                if (!resolutionSlots.tryAcquire()) {
+                    call.respond(HttpStatusCode.ServiceUnavailable)
+                    return@get
+                }
+                try {
+                    resolve(id)?.also { if (approvedMediaUrl(it.audioUrl)) cacheAudio(id, it) }
+                } finally {
+                    resolutionSlots.release()
+                }
+            }
             if (stream == null || !approvedMediaUrl(stream.audioUrl)) {
                 call.respond(HttpStatusCode.NotFound)
                 return@get
@@ -67,6 +92,7 @@ internal fun Route.installAudioStreamRoute(
                 if (range != null) header(HttpHeaders.Range, range)
             }.execute { upstream ->
                 if (upstream.status != HttpStatusCode.OK && upstream.status != HttpStatusCode.PartialContent) {
+                    invalidateAudio(id)
                     call.respond(if (upstream.status == HttpStatusCode.RequestedRangeNotSatisfiable)
                         HttpStatusCode.RequestedRangeNotSatisfiable else HttpStatusCode.BadGateway)
                     return@execute

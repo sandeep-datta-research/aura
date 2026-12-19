@@ -129,6 +129,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const activeTrackRef = useRef<UnifiedTrack | null>(null);
   const embeddedRef = useRef(false);
   const embeddedRecordedRef = useRef(false);
+  const youtubeRetryAfterRef = useRef(0);
   const youtubeController = useRef<YouTubeController | null>(null);
   const [embeddedTrack, setEmbeddedTrack] = useState<UnifiedTrack | null>(null);
 
@@ -137,6 +138,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     if (track?.provider !== 'youtube_music' || !/^[A-Za-z0-9_-]{11}$/.test(track.providerTrackId)) return false;
     if (!embeddedRef.current) {
       embeddedRef.current = true;
+      youtubeRetryAfterRef.current = Date.now() + 120_000;
       audioEngine.stopAllEngines();
       setPlaybackError(null);
       setIsBuffering(true);
@@ -238,8 +240,20 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
+      // A failing resolver can take a long time on a sleeping free service.
+      // Let the browser use the visible player while that service recovers.
+      if (track.provider === 'youtube_music' && Date.now() < youtubeRetryAfterRef.current && useYouTubeFallback()) return;
+
+      let fallbackTimer: number | undefined;
+      if (track.provider === 'youtube_music') {
+        fallbackTimer = window.setTimeout(() => {
+          if (activeTrackRef.current === track) useYouTubeFallback();
+        }, 8000);
+      }
+
       try {
         await audioEngine.playTrack(track, resolvedUrl || '');
+        if (activeTrackRef.current !== track || embeddedRef.current) return;
         consecutiveFailuresRef.current = 0;
         recordPlay(track);
       } catch (err) {
@@ -250,6 +264,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         const msg = err instanceof Error ? err.message : 'Unable to start playback.';
         setPlaybackError(msg);
         showToast(msg);
+      } finally {
+        if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer);
       }
     },
     [recordPlay, showToast, useYouTubeFallback],
