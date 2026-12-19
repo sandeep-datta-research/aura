@@ -32,6 +32,8 @@ The AURA web server validates video IDs and proxies audio with Range support. It
 
 On Render, keep both services on the existing free plans and set `INNERTUBEX_SERVICE_URL` and the same `INNERTUBEX_SERVICE_TOKEN` on the web service. Set the token on the resolver as well. The web player offers the visible YouTube player when direct playback fails or when the listener selects it. Provider restrictions and browser autoplay rules can still prevent playback.
 
+Run `node scripts/smoke-youtube.mjs` from the repository root with `AURA_SMOKE_BASE_URL` set to the web deployment URL. The check reports search, byte-range audio delivery, and YouTube oEmbed metadata separately. It exits with a failure if no searched track returns audio bytes. oEmbed metadata alone does not verify browser playback.
+
 ## Build
 
 ```sh
