@@ -371,6 +371,11 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 
   const togglePlay = useCallback(async () => {
     if (!currentTrack) return;
+    // A restored queue has metadata but no initialized audio element.
+    if (activeTrackRef.current !== currentTrack) {
+      await startPlaybackForTrack(currentTrack);
+      return;
+    }
     if (embeddedRef.current) {
       if (isPlaying) youtubeController.current?.pauseVideo();
       else youtubeController.current?.playVideo();
