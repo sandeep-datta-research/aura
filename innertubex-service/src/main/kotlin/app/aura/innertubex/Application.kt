@@ -7,6 +7,7 @@ import com.metrolist.innertubex.cipher.YouTubeCipherService
 import com.metrolist.innertubex.extraction.AudioQuality
 import com.metrolist.innertubex.extraction.ContentHints
 import com.metrolist.innertubex.extraction.InnerTubeExtractor
+import com.metrolist.innertubex.extraction.StreamResolveException
 import com.metrolist.innertubex.extraction.YtConfigParserImpl
 import com.metrolist.innertubex.pages.SearchFilter
 import com.metrolist.innertubex.pages.SongItem
@@ -171,11 +172,22 @@ fun Application.module() {
                 return@get
             }
             try {
-                val stream = extractor.extract(
-                    videoId = videoId,
-                    hints = ContentHints(wantVideo = false),
-                    audioQuality = AudioQuality.HIGH,
-                )
+                val hints = ContentHints(wantVideo = false)
+                val stream = try {
+                    extractor.extract(
+                        videoId = videoId,
+                        hints = hints,
+                        audioQuality = AudioQuality.HIGH,
+                    )
+                } catch (error: StreamResolveException) {
+                    if (error.reason != StreamResolveException.Reason.NO_PLAYABLE_STREAM) throw error
+                    call.application.log.warn("No high-quality stream was available; retrying at low quality")
+                    extractor.extract(
+                        videoId = videoId,
+                        hints = hints,
+                        audioQuality = AudioQuality.LOW,
+                    )
+                }
                 if (stream == null) {
                     call.respond(HttpStatusCode.NotFound, mapOf("error" to "No playable audio stream was found"))
                     return@get
