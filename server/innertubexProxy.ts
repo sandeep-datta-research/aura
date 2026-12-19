@@ -114,37 +114,15 @@ export function registerInnerTubeXRoutes(app: Express): void {
     const controller = new AbortController();
     res.on('close', () => { if (!res.writableEnded) controller.abort(); });
     try {
-      const extractResponse = await fetch(new URL(`/v1/extract/${videoId}`, config.baseUrl), {
-        headers: await serviceRequestHeaders(config.token, config.baseUrl),
-        signal: AbortSignal.timeout(35_000),
-      });
-      const extraction = await extractResponse.json() as {
-        audioUrl?: string;
-        headers?: Record<string, string>;
-      };
-      if (!extractResponse.ok || !extraction.audioUrl) {
-        res.status(extractResponse.status || 502).json({ error: 'Unable to resolve this YouTube Music stream.' });
+      if (req.headers.range && (req.headers.range.length > 80 || !/^bytes=(?:[0-9]+-[0-9]*|-[0-9]+)$/.test(req.headers.range))) {
+        res.status(400).json({ error: 'Invalid byte range.' });
         return;
       }
-
-      const mediaUrl = new URL(extraction.audioUrl);
-      if (mediaUrl.protocol !== 'https:' || !mediaUrl.hostname.endsWith('.googlevideo.com')) {
-        res.status(502).json({ error: 'Provider returned an unexpected media host.' });
-        return;
-      }
-
-      const allowedHeaders = new Set(['user-agent', 'referer', 'origin', 'accept', 'accept-language']);
-      const mediaHeaders = new Headers();
-      for (const [key, value] of Object.entries(extraction.headers || {})) {
-        if (allowedHeaders.has(key.toLowerCase()) && typeof value === 'string') {
-          mediaHeaders.set(key, value);
-        }
-      }
-      if (req.headers.range) mediaHeaders.set('range', req.headers.range);
-
-      const mediaResponse = await fetch(mediaUrl, {
-        headers: mediaHeaders,
-        signal: controller.signal,
+      const headers = new Headers(await serviceRequestHeaders(config.token, config.baseUrl));
+      if (req.headers.range) headers.set('range', req.headers.range);
+      // The resolver also fetches the media, keeping signed URLs on its network.
+      const mediaResponse = await fetch(new URL(`/v1/stream/${videoId}`, config.baseUrl), {
+        headers, signal: controller.signal, redirect: 'error',
       });
       if (!mediaResponse.ok && mediaResponse.status !== 206) {
         res.status(mediaResponse.status).json({ error: 'YouTube media host rejected the stream request.' });

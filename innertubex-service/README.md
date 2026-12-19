@@ -22,6 +22,11 @@ All `/v1/*` endpoints require the `X-InnerTubeX-Service-Token` header. On Cloud 
 - `GET /v1/search?q=...` — song search and normalized metadata
 - `GET /v1/lyrics/:videoId` — plain YouTube Music lyrics
 - `GET /v1/extract/:videoId` — short-lived audio URL and required upstream headers
+- `GET /v1/stream/:videoId` — streams audio through the resolver service, with single-byte-range support
+
+The web server uses `/v1/stream` so extraction and media requests originate from the same service. InnerTubeX is the primary resolver. A limited fallback accepts only public, directly playable audio formats from the InnerTube player response. Restricted, ciphered, and alternate-protocol responses are left to the primary resolver or the visible YouTube player in the web app. Browser autoplay and embedding restrictions may still apply.
+
+The Mochy Music reference runs its catalog module on Android and offers a separate classic resolver. Its Vercel configuration disables automatic Git deployments, and its GitHub Pages workflow publishes documentation. AURA adapts the resolver fallback to its existing Render services. The reference does not provide a deployable web streaming service in this repository.
 
 The AURA Node server is responsible for authenticating browser requests, validating YouTube video IDs, and proxying audio bytes with Range support. Never log or persist extracted URLs or their headers; they expire and may contain signed query parameters. In production, Cloud Run IAM restricts invocation to AURA's runtime identity. Local deployments use the shared service token directly.
 

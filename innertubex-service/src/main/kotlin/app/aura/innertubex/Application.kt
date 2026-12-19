@@ -7,6 +7,8 @@ import com.metrolist.innertubex.cipher.YouTubeCipherService
 import com.metrolist.innertubex.extraction.AudioQuality
 import com.metrolist.innertubex.extraction.ContentHints
 import com.metrolist.innertubex.extraction.InnerTubeExtractor
+import com.metrolist.innertubex.models.YouTubeClient
+import com.metrolist.innertubex.models.response.PlayerResponse
 import com.metrolist.innertubex.extraction.StreamResolveException
 import com.metrolist.innertubex.extraction.YtConfigParserImpl
 import com.metrolist.innertubex.pages.SearchFilter
@@ -16,6 +18,9 @@ import com.metrolist.innertubex.pages.searchPage
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO as ClientCIO
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.call.body
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.CancellationException
 import io.ktor.server.application.*
 import io.ktor.server.cio.*
 import io.ktor.server.engine.*
@@ -99,6 +104,43 @@ private fun ApplicationCall.isAuthorized(): Boolean {
 
 private fun validVideoId(value: String): Boolean = Regex("^[A-Za-z0-9_-]{11}$").matches(value)
 
+internal data class ResolvedAudio(val audioUrl: String, val headers: Map<String, String>, val mimeType: String?, val expiresAt: String?)
+
+// A limited fallback for public, directly playable formats. Never return a
+// restricted response, ciphered URL, or a format requiring another protocol.
+private suspend fun classicAudio(videoId: String): ResolvedAudio? = withTimeoutOrNull(8_000) {
+    try {
+        val response = innerTube.player(YouTubeClient.IOS, videoId)
+        if (!response.status.isSuccess()) return@withTimeoutOrNull null
+        val player = response.body<PlayerResponse>()
+        if (player.playabilityStatus.status != "OK") return@withTimeoutOrNull null
+        val formats = player.streamingData?.adaptiveFormats.orEmpty()
+        val format = formats.filter { it.isAudio && it.mimeType.startsWith("audio/") &&
+            it.url?.let(::approvedMediaUrl) == true && it.signatureCipher == null && it.cipher == null &&
+            !Regex("[?&]n=").containsMatchIn(it.url.orEmpty()) }
+            .maxByOrNull { it.averageBitrate ?: it.bitrate } ?: return@withTimeoutOrNull null
+        ResolvedAudio(format.url!!, mapOf("User-Agent" to YouTubeClient.IOS.userAgent), format.mimeType, null)
+    } catch (error: CancellationException) {
+        throw error
+    } catch (_: Exception) {
+        null
+    }
+}
+
+private suspend fun resolveAudio(videoId: String): ResolvedAudio? {
+    val hints = ContentHints(wantVideo = false).withStreamCapabilities(allowHls = false, allowSabr = false)
+    val stream = try {
+        extractor.extract(videoId = videoId, hints = hints, audioQuality = AudioQuality.HIGH)
+    } catch (error: StreamResolveException) {
+        if (error.reason == StreamResolveException.Reason.NETWORK || error.reason == StreamResolveException.Reason.NO_PLAYABLE_STREAM) {
+            classicAudio(videoId)?.let { return it }
+        }
+        if (error.reason != StreamResolveException.Reason.NO_PLAYABLE_STREAM) throw error
+        extractor.extract(videoId = videoId, hints = hints, audioQuality = AudioQuality.LOW)
+    }
+    return stream?.let { ResolvedAudio(it.audioUrl, it.headers, it.mimeType, it.expiresAt?.toString()) }
+}
+
 fun main() {
     val port = System.getenv("PORT")?.toIntOrNull() ?: 8080
     embeddedServer(CIO, host = "0.0.0.0", port = port, module = Application::module).start(wait = true)
@@ -108,6 +150,11 @@ fun Application.module() {
     install(ContentNegotiation) { json(jsonConfig) }
 
     routing {
+        installAudioStreamRoute(
+            authorized = { it.isAuthorized() },
+            validId = ::validVideoId,
+            resolve = ::resolveAudio,
+        )
         get("/healthz") {
             call.respond(mapOf("status" to "ok", "provider" to "youtube_music"))
         }
@@ -172,22 +219,7 @@ fun Application.module() {
                 return@get
             }
             try {
-                val hints = ContentHints(wantVideo = false)
-                val stream = try {
-                    extractor.extract(
-                        videoId = videoId,
-                        hints = hints,
-                        audioQuality = AudioQuality.HIGH,
-                    )
-                } catch (error: StreamResolveException) {
-                    if (error.reason != StreamResolveException.Reason.NO_PLAYABLE_STREAM) throw error
-                    System.err.println("InnerTubeX had no high-quality stream (${error.reason}); retrying at low quality")
-                    extractor.extract(
-                        videoId = videoId,
-                        hints = hints,
-                        audioQuality = AudioQuality.LOW,
-                    )
-                }
+                val stream = resolveAudio(videoId)
                 if (stream == null) {
                     call.respond(HttpStatusCode.NotFound, mapOf("error" to "No playable audio stream was found"))
                     return@get
