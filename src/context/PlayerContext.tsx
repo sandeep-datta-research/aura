@@ -514,7 +514,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   return <PlayerContext.Provider value={value}>
     {children}
     {embeddedTrack && <YouTubePlayer key={embeddedTrack.providerTrackId} videoId={embeddedTrack.providerTrackId}
-      title={embeddedTrack.title} controller={youtubeController}
+      title={embeddedTrack.title} controller={youtubeController} volume={volume} muted={isMuted}
       onTime={(time, length) => { setCurrentTime(time); if (length > 0) setDuration(length); }}
       onState={(state) => {
         if (state === 1 || state === 2 || state === 0) audioEngine.syncExternalPlayback(embeddedTrack, state === 1);

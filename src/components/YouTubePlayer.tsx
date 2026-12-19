@@ -59,6 +59,8 @@ function loadApi(): Promise<YouTubeApi> {
 interface Props {
   videoId: string;
   title: string;
+  volume: number;
+  muted: boolean;
   controller: React.MutableRefObject<YouTubeController | null>;
   onState: (state: number) => void;
   onTime: (time: number, duration: number) => void;
@@ -91,6 +93,8 @@ export function YouTubePlayer(props: Props) {
           onReady: ({ target: ready }) => {
             if (disposed) return;
             latest.current.controller.current = ready;
+            ready.setVolume(Math.round(latest.current.volume * 100));
+            if (latest.current.muted) ready.mute(); else ready.unMute();
             ready.playVideo();
             timer = window.setInterval(() => {
               if (!disposed) latest.current.onTime(ready.getCurrentTime(), ready.getDuration());
@@ -111,7 +115,7 @@ export function YouTubePlayer(props: Props) {
     };
   }, [props.videoId]);
   return (
-    <section aria-label="YouTube playback" className="fixed bottom-28 right-4 z-40 w-[min(360px,calc(100vw-2rem))] rounded-xl border border-white/20 bg-[#18181D] p-3 shadow-xl">
+    <section aria-label="YouTube playback" className="fixed bottom-28 right-4 z-[60] max-h-[calc(100dvh-8rem)] overflow-y-auto w-[min(360px,calc(100vw-2rem))] rounded-xl border border-white/20 bg-[#18181D] p-3 shadow-xl">
       <div className="mb-2 flex items-center justify-between gap-3 text-xs text-white">
         <span className="truncate">YouTube · {props.title}</span>
         <button type="button" onClick={props.onClose} aria-label="Close YouTube player" className="px-2 py-1">Close</button>
