@@ -28,7 +28,9 @@ The web server uses `/v1/stream` so extraction and media requests originate from
 
 The Mochy Music reference runs its catalog module on Android and offers a separate classic resolver. Its Vercel configuration disables automatic Git deployments, and its GitHub Pages workflow publishes documentation. AURA adapts the resolver fallback to its existing Render services. The reference does not provide a deployable web streaming service in this repository.
 
-The AURA Node server is responsible for authenticating browser requests, validating YouTube video IDs, and proxying audio bytes with Range support. Never log or persist extracted URLs or their headers; they expire and may contain signed query parameters. In production, Cloud Run IAM restricts invocation to AURA's runtime identity. Local deployments use the shared service token directly.
+The AURA web server validates video IDs and proxies audio with Range support. Its public provider routes have per-address request limits and a concurrent stream limit. These limits are local to each web instance. The shared token authenticates the web server to the resolver and must remain on the server. Extracted URLs are cached briefly in memory and must never be logged or persisted.
+
+On Render, keep both services on the existing free plans and set `INNERTUBEX_SERVICE_URL` and the same `INNERTUBEX_SERVICE_TOKEN` on the web service. Set the token on the resolver as well. The web player offers the visible YouTube player when direct playback fails or when the listener selects it. Provider restrictions and browser autoplay rules can still prevent playback.
 
 ## Build
 

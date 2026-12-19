@@ -98,6 +98,17 @@ test('failed direct playback switches to the visible player and routes controls'
   } finally { rejectAudio = false; await mounted.close(); }
 });
 
+test('the visible player can be opened directly for a restored song', async () => {
+  const mounted = await mountRestoredPlayer();
+  const previousSources = sources.length;
+  try {
+    await act(async () => { player.openYouTubePlayer(); });
+    assert.ok(mounted.host.querySelector('[aria-label="YouTube playback"]'));
+    assert.equal(player!.isYouTubePlayerOpen, true);
+    assert.equal(sources.length, previousSources);
+  } finally { await mounted.close(); }
+});
+
 after(async () => {
   const { getApps, deleteApp } = await import('firebase/app');
   await Promise.all(getApps().map(deleteApp));

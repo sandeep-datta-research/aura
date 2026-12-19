@@ -74,6 +74,8 @@ interface PlayerContextValue {
   isQueueOpen: boolean;
   setIsQueueOpen: (open: boolean) => void;
   playbackError: string | null;
+  isYouTubePlayerOpen: boolean;
+  openYouTubePlayer: () => void;
   playTrack: (track: UnifiedTrack, newQueue?: UnifiedTrack[]) => Promise<void>;
   togglePlay: () => Promise<void>;
   nextTrack: () => Promise<void>;
@@ -407,6 +409,17 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     audioEngine.seekTo(seconds);
   }, []);
 
+  const openYouTubePlayer = useCallback(() => {
+    if (currentTrack?.provider !== 'youtube_music' || !/^[A-Za-z0-9_-]{11}$/.test(currentTrack.providerTrackId)) return;
+    if (currentTrack.playabilityStatus !== 'playable' && currentTrack.playabilityStatus !== 'preview_only') return;
+    if (embeddedRef.current && activeTrackRef.current === currentTrack) return;
+    activeTrackRef.current = currentTrack;
+    embeddedRef.current = false;
+    startedTrackRef.current = null;
+    embeddedRecordedRef.current = false;
+    useYouTubeFallback();
+  }, [currentTrack, useYouTubeFallback]);
+
   mediaCommandsRef.current = {
     play: () => { if (!isPlaying) togglePlay().catch(() => {}); },
     pause: () => {
@@ -482,6 +495,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     isQueueOpen,
     setIsQueueOpen,
     playbackError,
+    isYouTubePlayerOpen: embeddedTrack !== null,
+    openYouTubePlayer,
     playTrack,
     togglePlay,
     nextTrack,
