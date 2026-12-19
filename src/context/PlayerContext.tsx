@@ -11,6 +11,7 @@ import { audioEngine } from '../lib/audioEngine';
 import { resolveLocalTrackStreamUrl } from '../lib/localDb';
 import type { RepeatMode, UnifiedTrack } from '../types/music';
 import { useAura } from './AuraContext';
+import { YouTubePlayer, type YouTubeController } from '../components/YouTubePlayer';
 
 const PLAYER_STORAGE_KEY = 'aura_player_queue_v1';
 
@@ -125,6 +126,32 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const shuffleRef = useRef(shuffle);
   const autoplayRef = useRef(preferences.autoplay);
   const consecutiveFailuresRef = useRef(0);
+  const activeTrackRef = useRef<UnifiedTrack | null>(null);
+  const embeddedRef = useRef(false);
+  const embeddedRecordedRef = useRef(false);
+  const youtubeController = useRef<YouTubeController | null>(null);
+  const [embeddedTrack, setEmbeddedTrack] = useState<UnifiedTrack | null>(null);
+
+  const useYouTubeFallback = useCallback(() => {
+    const track = activeTrackRef.current;
+    if (track?.provider !== 'youtube_music' || !/^[A-Za-z0-9_-]{11}$/.test(track.providerTrackId)) return false;
+    if (!embeddedRef.current) {
+      embeddedRef.current = true;
+      audioEngine.stopAllEngines();
+      setPlaybackError(null);
+      setIsBuffering(true);
+      setEmbeddedTrack(track);
+    }
+    return true;
+  }, []);
+
+  useEffect(() => {
+    const player = youtubeController.current;
+    if (!player) return;
+    player.setVolume(Math.round(volume * 100));
+    if (isMuted) player.mute();
+    else player.unMute();
+  }, [volume, isMuted, embeddedTrack]);
 
   queueRef.current = queue;
   indexRef.current = currentIndex;
@@ -158,6 +185,11 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 
   const startPlaybackForTrack = useCallback(
     async (track: UnifiedTrack) => {
+      activeTrackRef.current = track;
+      embeddedRef.current = false;
+      embeddedRecordedRef.current = false;
+      setEmbeddedTrack(null);
+      audioEngine.stopAllEngines();
       setPlaybackError(null);
       setCurrentTrack(track);
       setCurrentTime(0);
@@ -211,6 +243,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         consecutiveFailuresRef.current = 0;
         recordPlay(track);
       } catch (err) {
+        if (activeTrackRef.current !== track) return;
+        if (activeTrackRef.current === track && useYouTubeFallback()) return;
         setIsPlaying(false);
         setIsBuffering(false);
         const msg = err instanceof Error ? err.message : 'Unable to start playback.';
@@ -218,7 +252,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         showToast(msg);
       }
     },
-    [recordPlay, showToast],
+    [recordPlay, showToast, useYouTubeFallback],
   );
 
   const playTrack = useCallback(
@@ -298,6 +332,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         }
       },
       onError: (msg) => {
+        if (useYouTubeFallback()) return;
         setPlaybackError(msg);
         showToast(msg);
         consecutiveFailuresRef.current += 1;
@@ -316,10 +351,15 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         prevTrack().catch(() => {});
       },
     });
-  }, [nextTrack, prevTrack, showToast]);
+  }, [nextTrack, prevTrack, showToast, useYouTubeFallback]);
 
   const togglePlay = useCallback(async () => {
     if (!currentTrack) return;
+    if (embeddedRef.current) {
+      if (isPlaying) youtubeController.current?.pauseVideo();
+      else youtubeController.current?.playVideo();
+      return;
+    }
     if (isPlaying) {
       audioEngine.pause();
     } else {
@@ -332,6 +372,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   }, [currentTrack, isPlaying, startPlaybackForTrack]);
 
   const seekTo = useCallback((seconds: number) => {
+    if (embeddedRef.current) { youtubeController.current?.seekTo(seconds, true); return; }
     audioEngine.seekTo(seconds);
   }, []);
 
@@ -415,7 +456,28 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     clearQueue,
   };
 
-  return <PlayerContext.Provider value={value}>{children}</PlayerContext.Provider>;
+  return <PlayerContext.Provider value={value}>
+    {children}
+    {embeddedTrack && <YouTubePlayer key={embeddedTrack.providerTrackId} videoId={embeddedTrack.providerTrackId}
+      title={embeddedTrack.title} controller={youtubeController}
+      onTime={(time, length) => { setCurrentTime(time); if (length > 0) setDuration(length); }}
+      onState={(state) => {
+        if (state === 1) {
+          setIsBuffering(false); setIsPlaying(true);
+          if (!embeddedRecordedRef.current) { embeddedRecordedRef.current = true; recordPlay(embeddedTrack); }
+          const player = youtubeController.current;
+          player?.setVolume(Math.round(volume * 100));
+          if (isMuted) player?.mute(); else player?.unMute();
+        } else if (state === 2 || state === 0 || state === 5) {
+          setIsBuffering(false); setIsPlaying(false);
+          if (state === 0 && (repeatRef.current === 'one' || autoplayRef.current)) nextTrack().catch(() => {});
+        } else if (state === 3) setIsBuffering(true);
+      }}
+      onError={() => { setIsBuffering(false); setIsPlaying(false); setPlaybackError('YouTube cannot play this video here.'); }}
+      onBlocked={() => { setIsBuffering(false); setIsPlaying(false); }}
+      onClose={() => { embeddedRef.current = false; setEmbeddedTrack(null); setIsPlaying(false); setIsBuffering(false); }}
+    />}
+  </PlayerContext.Provider>;
 }
 
 export function usePlayer() {
