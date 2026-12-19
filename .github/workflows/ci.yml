@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main, production-hardening]
+    branches: [main, production-hardening, feature/innertubex-music]
   pull_request:
-    branches: [main]
+    branches: [main, production-hardening]
 
 permissions:
   contents: read
@@ -35,3 +35,15 @@ jobs:
 
       - name: Build client and production server
         run: bun run build
+
+  verify-innertubex-service:
+    runs-on: ubuntu-latest
+    container:
+      image: gradle:9-jdk21
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build InnerTubeX service
+        run: gradle --no-daemon -p innertubex-service build

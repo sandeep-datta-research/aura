@@ -20,6 +20,7 @@ import {
   searchLocalTracks,
   searchSoundCloud,
   searchSpotify,
+  searchYouTubeMusic,
 } from './externalAdapters';
 import { internetArchiveAdapter } from './internetArchiveAdapter';
 import { jamendoAdapter } from './jamendoAdapter';
@@ -67,6 +68,13 @@ export const PROVIDER_ADAPTERS: Record<ProviderId, MusicProviderAdapter> = {
     resolvePlayableSource: async (track) => track.streamUrl || null,
   },
   jiosaavn: jiosaavnAdapter,
+  youtube_music: {
+    id: 'youtube_music',
+    capabilities: PROVIDER_CAPABILITIES.youtube_music,
+    isAvailable: (status) => status.connected,
+    search: searchYouTubeMusic,
+    resolvePlayableSource: async (track) => track.streamUrl || null,
+  },
 };
 
 export async function runUnifiedSearch(
@@ -111,6 +119,7 @@ export async function runUnifiedSearch(
     'apple_music',
     'soundcloud',
     'jiosaavn',
+    'youtube_music',
   ];
 
   const tasks = remoteProviders

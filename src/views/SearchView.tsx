@@ -58,6 +58,7 @@ const PROVIDER_TABS: { id: ProviderFilter; label: string }[] = [
   { id: 'apple_music', label: 'Apple Music' },
   { id: 'soundcloud', label: 'SoundCloud' },
   { id: 'jiosaavn', label: 'JioSaavn' },
+  { id: 'youtube_music', label: 'YouTube Music' },
 ];
 
 export function SearchView() {

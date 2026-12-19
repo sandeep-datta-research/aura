@@ -3,6 +3,7 @@ import path from 'node:path';
 import dotenv from 'dotenv';
 import express from 'express';
 import cookieParser from 'cookie-parser';
+import { isInnerTubeXConfigured, registerInnerTubeXRoutes } from './server/innertubexProxy.ts';
 import { createServer as createViteServer } from 'vite';
 import {
   SESSION_COOKIE_NAME,
@@ -35,6 +36,7 @@ app.use((_req, res, next) => {
 });
 app.use(express.json({ limit: '64kb' }));
 app.use(cookieParser());
+registerInnerTubeXRoutes(app);
 
 // Liveness endpoint for hosting platforms and uptime monitors.
 app.get('/healthz', (_req, res) => {
@@ -89,6 +91,7 @@ app.get('/api/providers/config', (_req, res) => {
     appleMusicConfigured: isAppleMusicConfigured(),
     jamendoConfigured: isJamendoConfigured(),
     jiosaavnConfigured: isJioSaavnConfigured(),
+    youtubeMusicConfigured: isInnerTubeXConfigured(),
   });
 });
 
@@ -137,6 +140,11 @@ app.get('/api/providers/status', (req, res) => {
       configured: isJioSaavnConfigured(),
       connected: isJioSaavnConfigured(),
       displayHandle: isJioSaavnConfigured() ? 'Authorized Partner API' : undefined,
+    },
+    youtube_music: {
+      configured: isInnerTubeXConfigured(),
+      connected: isInnerTubeXConfigured(),
+      displayHandle: isInnerTubeXConfigured() ? 'InnerTubeX service' : undefined,
     },
   });
 });

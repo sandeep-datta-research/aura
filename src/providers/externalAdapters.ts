@@ -6,6 +6,45 @@ import type {
 } from '../types/music';
 import { isSafeHttpUrl } from '../lib/format';
 
+interface YouTubeMusicTrackRaw {
+  id: string;
+  title: string;
+  artist: string;
+  album?: string;
+  artworkUrl?: string;
+  durationSeconds?: number;
+  externalUrl?: string;
+}
+
+export async function searchYouTubeMusic(
+  query: string,
+  signal?: AbortSignal,
+): Promise<ProviderSearchOutput> {
+  const response = await fetch(
+    `/api/providers/youtube_music/search?q=${encodeURIComponent(query)}`,
+    { credentials: 'include', signal },
+  );
+  if (!response.ok) {
+    if (response.status === 503) throw new Error('YouTube Music is not configured on this AURA deployment.');
+    throw new Error('YouTube Music search failed.');
+  }
+  const data = (await response.json()) as { tracks?: YouTubeMusicTrackRaw[] };
+  const tracks: UnifiedTrack[] = (data.tracks || []).map((track) => ({
+    internalId: `youtube_music:${track.id}`,
+    provider: 'youtube_music',
+    providerTrackId: track.id,
+    title: track.title,
+    artist: track.artist || 'YouTube Music',
+    album: track.album,
+    artworkUrl: isSafeHttpUrl(track.artworkUrl) ? track.artworkUrl : undefined,
+    durationSeconds: Math.max(0, track.durationSeconds || 0),
+    playabilityStatus: 'playable',
+    streamUrl: `/api/providers/youtube_music/stream/${encodeURIComponent(track.id)}`,
+    externalUrl: track.externalUrl || `https://music.youtube.com/watch?v=${encodeURIComponent(track.id)}`,
+  }));
+  return { tracks, artists: [], albums: [], playlists: [] };
+}
+
 export interface ProviderSearchOutput {
   tracks: UnifiedTrack[];
   artists: UnifiedArtist[];

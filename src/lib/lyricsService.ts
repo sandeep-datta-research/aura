@@ -148,6 +148,35 @@ export async function fetchTrackLyrics(
     if ((err as Error)?.name === 'AbortError') throw err;
   }
 
+  if (track.provider === 'youtube_music') {
+    try {
+      const response = await fetch(
+        `/api/providers/youtube_music/lyrics/${encodeURIComponent(track.providerTrackId)}`,
+        { signal },
+      );
+      if (response.ok) {
+        const data = (await response.json()) as { lyrics?: string | null };
+        if (data.lyrics?.trim()) {
+          const result: LyricsResult = {
+            trackName: track.title,
+            artistName: track.artist,
+            albumName: track.album,
+            duration: track.durationSeconds || undefined,
+            instrumental: false,
+            plainLyrics: data.lyrics,
+            syncedLyrics: null,
+            lines: [],
+            source: 'youtube_music',
+          };
+          setCachedResult(cacheKey, result, 15 * 60 * 1000);
+          return result;
+        }
+      }
+    } catch (err) {
+      if ((err as Error)?.name === 'AbortError') throw err;
+    }
+  }
+
   return null;
 }
 

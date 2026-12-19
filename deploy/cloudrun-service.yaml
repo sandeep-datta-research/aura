@@ -15,6 +15,7 @@ spec:
         autoscaling.knative.dev/maxScale: "5"
         run.googleapis.com/execution-environment: gen2
     spec:
+      serviceAccountName: aura-runtime@PROJECT_ID.iam.gserviceaccount.com
       containerConcurrency: 40
       timeoutSeconds: 60
       containers:
@@ -31,6 +32,15 @@ spec:
               value: PROJECT_ID
             - name: FIREBASE_PROJECT_ID
               value: PROJECT_ID
+            - name: INNERTUBEX_SERVICE_URL
+              value: INNERTUBEX_SERVICE_URL
+            - name: INNERTUBEX_REQUIRE_CLOUD_RUN_IAM
+              value: "true"
+            - name: INNERTUBEX_SERVICE_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  key: latest
+                  name: innertubex-service-token
           resources:
             limits:
               cpu: "1"
