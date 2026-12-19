@@ -181,7 +181,7 @@ fun Application.module() {
                     )
                 } catch (error: StreamResolveException) {
                     if (error.reason != StreamResolveException.Reason.NO_PLAYABLE_STREAM) throw error
-                    call.application.log.warn("No high-quality stream was available; retrying at low quality")
+                    System.err.println("InnerTubeX had no high-quality stream (${error.reason}); retrying at low quality")
                     extractor.extract(
                         videoId = videoId,
                         hints = hints,
@@ -201,7 +201,10 @@ fun Application.module() {
                     ),
                 )
             } catch (error: Exception) {
-                call.application.log.warn("InnerTubeX extraction failed", error)
+                val reason = (error as? StreamResolveException)?.reason?.name
+                    ?: error::class.simpleName
+                    ?: "UnknownException"
+                System.err.println("InnerTubeX extraction failed ($reason)")
                 call.respond(HttpStatusCode.BadGateway, mapOf("error" to "Audio extraction failed"))
             }
         }
