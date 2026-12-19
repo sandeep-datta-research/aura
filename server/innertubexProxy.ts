@@ -23,7 +23,10 @@ let cachedIdentityToken: { audience: string; token: string; expiresAt: number } 
 
 async function serviceRequestHeaders(token: string, audience: string): Promise<HeadersInit> {
   const headers = new Headers(serviceHeaders(token));
-  if (process.env['NODE_ENV'] !== 'production') return headers;
+  // Cloud Run adds IAM authentication in addition to the shared token. Other
+  // hosts should use the token over HTTPS without querying Google's metadata
+  // server. Keep this opt-in so non-GCP production deployments work safely.
+  if (process.env['INNERTUBEX_REQUIRE_CLOUD_RUN_IAM'] !== 'true') return headers;
 
   if (!cachedIdentityToken || cachedIdentityToken.audience !== audience || cachedIdentityToken.expiresAt <= Date.now()) {
     const metadataUrl = new URL('http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity');

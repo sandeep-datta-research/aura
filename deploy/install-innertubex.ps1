@@ -70,6 +70,7 @@ Invoke-GCloud @(
   'run','deploy','innertubex-service',
   '--project',$ProjectId,'--region',$Region,'--image',$image,
   '--service-account',$runtimeIdentity,
+  '--update-env-vars','INNERTUBEX_REQUIRE_CLOUD_RUN_IAM=true',
   '--set-secrets',"INNERTUBEX_SERVICE_TOKEN=$SecretName`:latest",
   '--port','8080','--memory','512Mi','--cpu','1',
   '--min','0','--max','3','--no-allow-unauthenticated','--quiet'
