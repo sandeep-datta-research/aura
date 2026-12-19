@@ -205,7 +205,7 @@ fun Application.module() {
                     ?: error::class.simpleName
                     ?: "UnknownException"
                 System.err.println("InnerTubeX extraction failed ($reason)")
-                call.respond(HttpStatusCode.BadGateway, mapOf("error" to "Audio extraction failed"))
+                call.respond(HttpStatusCode.BadGateway, mapOf("error" to "Audio extraction failed", "reason" to reason))
             }
         }
     }
