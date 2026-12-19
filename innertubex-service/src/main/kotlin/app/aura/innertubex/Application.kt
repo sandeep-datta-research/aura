@@ -149,7 +149,10 @@ private suspend fun resolveAudio(videoId: String): ResolvedAudio? {
     val stream = try {
         extractor.extract(videoId = videoId, hints = hints, audioQuality = AudioQuality.HIGH)
     } catch (error: StreamResolveException) {
-        if (error.reason == StreamResolveException.Reason.NETWORK || error.reason == StreamResolveException.Reason.NO_PLAYABLE_STREAM) {
+        // Generic unavailability can be client-specific. The fallback still
+        // requires an explicit OK response and a public direct audio URL.
+        if (error.reason in setOf(StreamResolveException.Reason.NETWORK,
+                StreamResolveException.Reason.NO_PLAYABLE_STREAM, StreamResolveException.Reason.UNAVAILABLE)) {
             classicAudio(videoId)?.let { return it }
         }
         if (error.reason != StreamResolveException.Reason.NO_PLAYABLE_STREAM) throw error
