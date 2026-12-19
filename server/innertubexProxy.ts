@@ -1,4 +1,5 @@
 import type { Express } from 'express';
+import { once } from 'node:events';
 
 function getServiceConfig() {
   const rawUrl = process.env['INNERTUBEX_SERVICE_URL']?.trim();
@@ -49,6 +50,31 @@ export function isInnerTubeXConfigured(): boolean {
 }
 
 export function registerInnerTubeXRoutes(app: Express): void {
+  // This deployment runs one web instance. Bound per-address requests and
+  // concurrent streams. Expired address entries are pruned on the next request.
+  const windows = new Map<string, { count: number; expiresAt: number }>();
+  let activeStreams = 0;
+  let nextPrune = 0;
+  app.use('/api/providers/youtube_music', (req, res, next) => {
+    const now = Date.now();
+    if (now >= nextPrune) {
+      for (const [key, entry] of windows) if (entry.expiresAt <= now) windows.delete(key);
+      nextPrune = now + 60_000;
+    }
+    const key = req.ip || req.socket.remoteAddress || 'unknown';
+    let window = windows.get(key);
+    if (!window || window.expiresAt <= now) {
+      if (windows.size >= 4096) windows.delete(windows.keys().next().value!);
+      window = { count: 0, expiresAt: now + 60_000 };
+      windows.set(key, window);
+    }
+    if (++window.count > 120) {
+      res.setHeader('Retry-After', String(Math.max(1, Math.ceil((window.expiresAt - now) / 1000))));
+      res.status(429).json({ error: 'Too many requests. Try again shortly.' });
+      return;
+    }
+    next();
+  });
   app.get('/api/providers/youtube_music/search', async (req, res) => {
     const config = getServiceConfig();
     if (!config) {
@@ -111,7 +137,20 @@ export function registerInnerTubeXRoutes(app: Express): void {
       return;
     }
 
+    if (activeStreams >= 16) {
+      res.setHeader('Retry-After', '5');
+      res.status(503).json({ error: 'Audio service is busy. Try again shortly.' });
+      return;
+    }
+    activeStreams++;
+    let released = false;
+    const release = () => { if (!released) { released = true; activeStreams--; } };
+    res.once('close', release);
+    res.once('finish', release);
+
     const controller = new AbortController();
+    let timedOut = false;
+    const timeout = setTimeout(() => { timedOut = true; controller.abort(); }, 60_000);
     res.on('close', () => { if (!res.writableEnded) controller.abort(); });
     try {
       if (req.headers.range && (req.headers.range.length > 80 || !/^bytes=(?:[0-9]+-[0-9]*|-[0-9]+)$/.test(req.headers.range))) {
@@ -124,6 +163,7 @@ export function registerInnerTubeXRoutes(app: Express): void {
       const mediaResponse = await fetch(new URL(`/v1/stream/${videoId}`, config.baseUrl), {
         headers, signal: controller.signal, redirect: 'error',
       });
+      clearTimeout(timeout);
       if (!mediaResponse.ok && mediaResponse.status !== 206) {
         res.status(mediaResponse.status).json({ error: 'YouTube media host rejected the stream request.' });
         return;
@@ -144,15 +184,16 @@ export function registerInnerTubeXRoutes(app: Express): void {
         const { done, value } = await reader.read();
         if (done) break;
         if (!res.write(Buffer.from(value))) {
-          await new Promise<void>((resolve) => res.once('drain', resolve));
+          await once(res, 'drain', { signal: controller.signal });
         }
       }
       res.end();
     } catch (error) {
+      if (timedOut && !res.headersSent) { res.status(504).json({ error: 'Audio resolution timed out.' }); return; }
       if (controller.signal.aborted) return;
       console.error('YouTube Music stream proxy failed:', error);
       if (!res.headersSent) res.status(502).json({ error: 'YouTube Music stream is temporarily unavailable.' });
       else res.end();
-    }
+    } finally { clearTimeout(timeout); }
   });
 }

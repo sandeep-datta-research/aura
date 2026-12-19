@@ -127,10 +127,12 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const autoplayRef = useRef(preferences.autoplay);
   const consecutiveFailuresRef = useRef(0);
   const activeTrackRef = useRef<UnifiedTrack | null>(null);
+  const startedTrackRef = useRef<UnifiedTrack | null>(null);
   const embeddedRef = useRef(false);
   const embeddedRecordedRef = useRef(false);
   const youtubeRetryAfterRef = useRef(0);
   const youtubeController = useRef<YouTubeController | null>(null);
+  const mediaCommandsRef = useRef<{ play: () => void; pause: () => void; seek: (seconds: number) => void } | null>(null);
   const [embeddedTrack, setEmbeddedTrack] = useState<UnifiedTrack | null>(null);
 
   const useYouTubeFallback = useCallback(() => {
@@ -140,6 +142,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       embeddedRef.current = true;
       youtubeRetryAfterRef.current = Date.now() + 120_000;
       audioEngine.stopAllEngines();
+      audioEngine.syncExternalPlayback(track, false);
       setPlaybackError(null);
       setIsBuffering(true);
       setEmbeddedTrack(track);
@@ -188,6 +191,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const startPlaybackForTrack = useCallback(
     async (track: UnifiedTrack) => {
       activeTrackRef.current = track;
+      startedTrackRef.current = null;
       embeddedRef.current = false;
       embeddedRecordedRef.current = false;
       setEmbeddedTrack(null);
@@ -254,6 +258,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       try {
         await audioEngine.playTrack(track, resolvedUrl || '');
         if (activeTrackRef.current !== track || embeddedRef.current) return;
+        startedTrackRef.current = track;
         consecutiveFailuresRef.current = 0;
         recordPlay(track);
       } catch (err) {
@@ -320,7 +325,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     const q = queueRef.current;
     if (q.length === 0) return;
     if (currentTime > 4) {
-      audioEngine.seekTo(0);
+      if (embeddedRef.current) youtubeController.current?.seekTo(0, true);
+      else audioEngine.seekTo(0);
       return;
     }
     const prevIdx = indexRef.current <= 0 ? q.length - 1 : indexRef.current - 1;
@@ -349,6 +355,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       },
       onError: (msg) => {
         if (useYouTubeFallback()) return;
+        startedTrackRef.current = null;
         setPlaybackError(msg);
         showToast(msg);
         consecutiveFailuresRef.current += 1;
@@ -366,13 +373,16 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       onPrev: () => {
         prevTrack().catch(() => {});
       },
+      onPlayCommand: () => mediaCommandsRef.current?.play(),
+      onPauseCommand: () => mediaCommandsRef.current?.pause(),
+      onSeekCommand: (seconds) => mediaCommandsRef.current?.seek(seconds),
     });
   }, [nextTrack, prevTrack, showToast, useYouTubeFallback]);
 
   const togglePlay = useCallback(async () => {
     if (!currentTrack) return;
     // A restored queue has metadata but no initialized audio element.
-    if (activeTrackRef.current !== currentTrack) {
+    if (!embeddedRef.current && startedTrackRef.current !== currentTrack) {
       await startPlaybackForTrack(currentTrack);
       return;
     }
@@ -396,6 +406,15 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     if (embeddedRef.current) { youtubeController.current?.seekTo(seconds, true); return; }
     audioEngine.seekTo(seconds);
   }, []);
+
+  mediaCommandsRef.current = {
+    play: () => { if (!isPlaying) togglePlay().catch(() => {}); },
+    pause: () => {
+      if (embeddedRef.current) youtubeController.current?.pauseVideo();
+      else audioEngine.pause();
+    },
+    seek: seekTo,
+  };
 
   const setVolume = useCallback((vol: number) => {
     const clamped = Math.max(0, Math.min(1, vol));
@@ -483,7 +502,9 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       title={embeddedTrack.title} controller={youtubeController}
       onTime={(time, length) => { setCurrentTime(time); if (length > 0) setDuration(length); }}
       onState={(state) => {
+        if (state === 1 || state === 2 || state === 0) audioEngine.syncExternalPlayback(embeddedTrack, state === 1);
         if (state === 1) {
+          startedTrackRef.current = embeddedTrack;
           setIsBuffering(false); setIsPlaying(true);
           if (!embeddedRecordedRef.current) { embeddedRecordedRef.current = true; recordPlay(embeddedTrack); }
           const player = youtubeController.current;
@@ -496,7 +517,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       }}
       onError={() => { setIsBuffering(false); setIsPlaying(false); setPlaybackError('YouTube cannot play this video here.'); }}
       onBlocked={() => { setIsBuffering(false); setIsPlaying(false); }}
-      onClose={() => { embeddedRef.current = false; setEmbeddedTrack(null); setIsPlaying(false); setIsBuffering(false); }}
+      onClose={() => { embeddedRef.current = false; startedTrackRef.current = null; setEmbeddedTrack(null); setIsPlaying(false); setIsBuffering(false); }}
     />}
   </PlayerContext.Provider>;
 }

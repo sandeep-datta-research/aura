@@ -42,3 +42,25 @@ test('audio proxy forwards ranges to the authenticated resolver and streams byte
     if (originalToken === undefined) delete process.env['INNERTUBEX_SERVICE_TOKEN']; else process.env['INNERTUBEX_SERVICE_TOKEN'] = originalToken;
   }
 });
+
+test('provider routes reject requests beyond the per-address budget', async () => {
+  const app = express();
+  registerInnerTubeXRoutes(app);
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  try {
+    const address = server.address();
+    assert.ok(address && typeof address !== 'string');
+    const url = `http://127.0.0.1:${address.port}/api/providers/youtube_music/lyrics/invalid`;
+    for (let i = 0; i < 120; i++) {
+      const response = await fetch(url);
+      assert.notEqual(response.status, 429);
+      await response.text();
+    }
+    const limited = await fetch(url);
+    assert.equal(limited.status, 429);
+    assert.ok(limited.headers.get('retry-after'));
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});

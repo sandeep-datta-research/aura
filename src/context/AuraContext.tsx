@@ -164,7 +164,7 @@ interface AuraContextValue {
   setPlaylistModalTrack: (track: UnifiedTrack | null) => void;
 }
 
-const AuraContext = createContext<AuraContextValue | null>(null);
+export const AuraContext = createContext<AuraContextValue | null>(null);
 
 export function AuraProvider({ children }: { children: React.ReactNode }) {
   const [authReady, setAuthReady] = useState(false);

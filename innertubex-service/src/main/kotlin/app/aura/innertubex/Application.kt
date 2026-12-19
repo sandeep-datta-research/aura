@@ -105,30 +105,41 @@ private fun ApplicationCall.isAuthorized(): Boolean {
 private fun validVideoId(value: String): Boolean = Regex("^[A-Za-z0-9_-]{11}$").matches(value)
 
 internal data class ResolvedAudio(val audioUrl: String, val headers: Map<String, String>, val mimeType: String?, val expiresAt: String?)
+private val classicHealth = ClientHealth()
+private val classicClients = listOf(YouTubeClient.IOS, YouTubeClient.ANDROID_VR_1_65_10)
+private data class ClassicAttempt(val audio: ResolvedAudio? = null, val transientFailure: Boolean = false)
 
 // A limited fallback for public, directly playable formats. Never return a
 // restricted response, ciphered URL, or a format requiring another protocol.
 private suspend fun classicAudio(videoId: String): ResolvedAudio? {
-    for (client in listOf(YouTubeClient.IOS, YouTubeClient.ANDROID_VR_1_65_10)) {
-        val result = withTimeoutOrNull(4_000) {
+    val names = classicHealth.ordered(classicClients.map { it.clientName })
+    for (name in names) {
+        val client = classicClients.first { it.clientName == name }
+        val attempt = withTimeoutOrNull(4_000) {
             try {
                 val response = innerTube.player(client, videoId)
-                if (!response.status.isSuccess()) return@withTimeoutOrNull null
+                if (!response.status.isSuccess()) return@withTimeoutOrNull ClassicAttempt(
+                    transientFailure = response.status.value == 429 || response.status.value >= 500,
+                )
                 val player = response.body<PlayerResponse>()
-                if (player.playabilityStatus.status != "OK") return@withTimeoutOrNull null
+                if (player.playabilityStatus.status != "OK") return@withTimeoutOrNull ClassicAttempt()
                 val format = player.streamingData?.adaptiveFormats.orEmpty().filter {
                     it.isAudio && it.mimeType.startsWith("audio/") && it.url?.let(::approvedMediaUrl) == true &&
                         it.signatureCipher.isNullOrBlank() && it.cipher.isNullOrBlank() &&
                         !Regex("[?&]n=").containsMatchIn(it.url.orEmpty())
-                }.maxByOrNull { it.averageBitrate ?: it.bitrate } ?: return@withTimeoutOrNull null
-                ResolvedAudio(format.url!!, mapOf("User-Agent" to client.userAgent), format.mimeType, null)
+                }.maxByOrNull { it.averageBitrate ?: it.bitrate } ?: return@withTimeoutOrNull ClassicAttempt()
+                ClassicAttempt(ResolvedAudio(format.url!!, mapOf("User-Agent" to client.userAgent), format.mimeType, null))
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
-                null
+                ClassicAttempt(transientFailure = true)
             }
         }
-        if (result != null) return result
+        if (attempt == null || attempt.transientFailure) classicHealth.transientFailure(name)
+        else if (attempt.audio != null) {
+            classicHealth.success(name)
+            return attempt.audio
+        }
     }
     return null
 }
