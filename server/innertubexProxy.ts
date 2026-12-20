@@ -91,7 +91,7 @@ export function registerInnerTubeXRoutes(app: Express): void {
       target.searchParams.set('q', query);
       const upstream = await fetch(target, {
         headers: await serviceRequestHeaders(config.token, config.baseUrl),
-        signal: AbortSignal.timeout(15_000),
+        signal: AbortSignal.timeout(30_000),
       });
       const payload = await upstream.json().catch(() => ({ error: 'Invalid provider response' }));
       res.status(upstream.status).json(payload);

@@ -8,6 +8,7 @@ This is an isolated JVM service that wraps the GPL-3.0 InnerTubeX library. It is
 - Kotlin/JVM 2.5.0
 - InnerTubeX v0.14.0 (pinned)
 - Ktor 3.6.2
+- Python 3.12 with `innertube==2.1.19` and `httpx==0.23.3`
 
 ## Environment
 
@@ -26,6 +27,8 @@ All `/v1/*` endpoints require the `X-InnerTubeX-Service-Token` header. On Cloud 
 
 The web server uses `/v1/stream` so extraction and media requests originate from the same service. InnerTubeX is the primary resolver. A limited fallback accepts only public, directly playable audio formats from the InnerTube player response. Restricted, ciphered, and alternate-protocol responses are left to the primary resolver or the visible YouTube player in the web app. Browser autoplay and embedding restrictions may still apply.
 
+The Python [Innertube client](https://github.com/tombulled/innertube) supplies YouTube Music search results and is tried for public direct audio after a resolver failure. Search falls back to the JVM client when Python returns no results. The bridge runs in the resolver container with bounded process concurrency and lifetime. Its player endpoint can return no playable formats as YouTube changes its responses.
+
 The Mochy Music reference runs its catalog module on Android and offers a separate classic resolver. Its Vercel configuration disables automatic Git deployments, and its GitHub Pages workflow publishes documentation. AURA adapts the resolver fallback to its existing Render services. The reference does not provide a deployable web streaming service in this repository.
 
 The AURA web server validates video IDs and proxies audio with Range support. Its public provider routes have per-address request limits and a concurrent stream limit. These limits are local to each web instance. The shared token authenticates the web server to the resolver and must remain on the server. Extracted URLs are cached briefly in memory and must never be logged or persisted.
@@ -38,7 +41,11 @@ Run `node scripts/smoke-youtube.mjs` from the repository root with `AURA_SMOKE_B
 
 ```sh
 gradle installDist
+python -m pip install -r requirements.txt
+python -m unittest discover -s tests
 ```
+
+The Docker image includes Java, Python and the bridge. For local JVM development, the bridge expects `/app/innertube_bridge.py` and `python3` on the executable path. Without them, the JVM resolver remains available.
 
 ## Deployment
 

@@ -32,6 +32,11 @@ import io.ktor.http.*
 import io.ktor.serialization.kotlinx.json.*
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.contentOrNull
 
 @Serializable
 data class MusicTrack(
@@ -47,6 +52,7 @@ data class MusicTrack(
 @Serializable
 data class SearchResponse(
     val tracks: List<MusicTrack>,
+    val provider: String = "innertubex",
     val artists: List<String> = emptyList(),
     val albums: List<String> = emptyList(),
     val playlists: List<String> = emptyList(),
@@ -109,6 +115,17 @@ private val classicHealth = ClientHealth()
 private val classicClients = listOf(YouTubeClient.IOS, YouTubeClient.ANDROID_VR_1_65_10)
 private data class ClassicAttempt(val audio: ResolvedAudio? = null, val transientFailure: Boolean = false)
 
+private suspend fun pythonAudio(videoId: String): ResolvedAudio? {
+    val response = PythonInnerTube.request("player", videoId) ?: return null
+    return (response["formats"] as? JsonArray).orEmpty().mapNotNull { entry ->
+        val format = entry as? JsonObject ?: return@mapNotNull null
+        val url = format["url"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+        val mime = format["mimeType"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+        if (!approvedMediaUrl(url) || !mime.startsWith("audio/") || Regex("[?&]n=").containsMatchIn(url)) return@mapNotNull null
+        (format["bitrate"]?.jsonPrimitive?.intOrNull ?: 0) to ResolvedAudio(url, emptyMap(), mime, null)
+    }.maxByOrNull { it.first }?.second
+}
+
 // A limited fallback for public, directly playable formats. Never return a
 // restricted response, ciphered URL, or a format requiring another protocol.
 private suspend fun classicAudio(videoId: String): ResolvedAudio? {
@@ -153,6 +170,7 @@ private suspend fun resolveAudio(videoId: String): ResolvedAudio? {
         // requires an explicit OK response and a public direct audio URL.
         if (error.reason in setOf(StreamResolveException.Reason.NETWORK,
                 StreamResolveException.Reason.NO_PLAYABLE_STREAM, StreamResolveException.Reason.UNAVAILABLE)) {
+            pythonAudio(videoId)?.let { return it }
             classicAudio(videoId)?.let { return it }
         }
         if (error.reason != StreamResolveException.Reason.NO_PLAYABLE_STREAM) throw error
@@ -190,6 +208,13 @@ fun Application.module() {
                 return@get
             }
             try {
+                val python = PythonInnerTube.request("search", query)
+                val pythonTracks = python?.get("tracks") as? JsonArray
+                if (pythonTracks != null && pythonTracks.isNotEmpty()) {
+                    val tracks = jsonConfig.decodeFromString<List<MusicTrack>>(pythonTracks.toString())
+                    call.respond(SearchResponse(tracks = tracks, provider = "innertube-python"))
+                    return@get
+                }
                 val page = innerTube.searchPage(query, SearchFilter.SONGS)
                 val tracks = page.items.filterIsInstance<SongItem>().take(25).map { song ->
                     MusicTrack(

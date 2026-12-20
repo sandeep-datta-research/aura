@@ -10,3 +10,5 @@ coverage/
 # InnerTubeX JVM service build output
 /innertubex-service/.gradle/
 /innertubex-service/build/
+__pycache__/
+*.pyc
