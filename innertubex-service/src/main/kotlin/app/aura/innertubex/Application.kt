@@ -154,8 +154,10 @@ private suspend fun classicAudio(videoId: String): ResolvedAudio? {
         }
         if (attempt == null || attempt.transientFailure) classicHealth.transientFailure(name)
         else if (attempt.audio != null) {
-            classicHealth.success(name)
-            return attempt.audio
+            if (canPlayAudio(attempt.audio)) {
+                classicHealth.success(name)
+                return attempt.audio
+            }
         }
     }
     return null
@@ -163,20 +165,21 @@ private suspend fun classicAudio(videoId: String): ResolvedAudio? {
 
 private suspend fun resolveAudio(videoId: String): ResolvedAudio? {
     val hints = ContentHints(wantVideo = false).withStreamCapabilities(allowHls = false, allowSabr = false)
-    val stream = try {
-        extractor.extract(videoId = videoId, hints = hints, audioQuality = AudioQuality.HIGH)
-    } catch (error: StreamResolveException) {
-        // Generic unavailability can be client-specific. The fallback still
-        // requires an explicit OK response and a public direct audio URL.
-        if (error.reason in setOf(StreamResolveException.Reason.NETWORK,
-                StreamResolveException.Reason.NO_PLAYABLE_STREAM, StreamResolveException.Reason.UNAVAILABLE)) {
-            pythonAudio(videoId)?.let { return it }
-            classicAudio(videoId)?.let { return it }
+    suspend fun extractQuality(quality: AudioQuality): ResolvedAudio? {
+        val stream = try {
+            extractor.extract(videoId = videoId, hints = hints, audioQuality = quality)
+        } catch (error: StreamResolveException) {
+            if (error.reason in setOf(StreamResolveException.Reason.NETWORK,
+                    StreamResolveException.Reason.NO_PLAYABLE_STREAM, StreamResolveException.Reason.UNAVAILABLE)) return null
+            throw error
         }
-        if (error.reason != StreamResolveException.Reason.NO_PLAYABLE_STREAM) throw error
-        extractor.extract(videoId = videoId, hints = hints, audioQuality = AudioQuality.LOW)
+        return stream?.let { ResolvedAudio(it.audioUrl, it.headers, it.mimeType, it.expiresAt?.toString()) }
+            ?.takeIf { canPlayAudio(it) }
     }
-    return stream?.let { ResolvedAudio(it.audioUrl, it.headers, it.mimeType, it.expiresAt?.toString()) }
+    extractQuality(AudioQuality.HIGH)?.let { return it }
+    pythonAudio(videoId)?.takeIf { canPlayAudio(it) }?.let { return it }
+    classicAudio(videoId)?.let { return it }
+    return extractQuality(AudioQuality.LOW)
 }
 
 fun main() {

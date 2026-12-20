@@ -40,6 +40,29 @@ private val allowedRequestHeaders = setOf("user-agent", "referer", "origin", "ac
 private val resolutionSlots = Semaphore(4)
 private val cache = LinkedHashMap<String, Pair<Long, ResolvedAudio>>(128, 0.75f, true)
 
+/** Check that a resolved track can actually serve audio before selecting it. */
+internal suspend fun canPlayAudio(audio: ResolvedAudio): Boolean {
+    if (!approvedMediaUrl(audio.audioUrl)) return false
+    return kotlinx.coroutines.withTimeoutOrNull(5_000) {
+        try {
+            mediaClient.prepareGet(audio.audioUrl) {
+                audio.headers.forEach { (key, value) ->
+                    if (key.lowercase() in allowedRequestHeaders) header(key, value)
+                }
+                header(HttpHeaders.Range, "bytes=0-1023")
+            }.execute { response ->
+                val type = response.headers[HttpHeaders.ContentType]?.substringBefore(';')?.lowercase()
+                (response.status == HttpStatusCode.OK || response.status == HttpStatusCode.PartialContent) &&
+                    (type == null || type.startsWith("audio/") || type == "application/octet-stream")
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            false
+        }
+    } ?: false
+}
+
 private fun cachedAudio(id: String): ResolvedAudio? = synchronized(cache) {
     val entry = cache[id] ?: return@synchronized null
     if (entry.first <= System.currentTimeMillis()) { cache.remove(id); null } else entry.second
