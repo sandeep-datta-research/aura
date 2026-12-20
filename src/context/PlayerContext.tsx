@@ -132,7 +132,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const startedTrackRef = useRef<UnifiedTrack | null>(null);
   const embeddedRef = useRef(false);
   const embeddedRecordedRef = useRef(false);
-  const youtubeRetryAfterRef = useRef(0);
+  const youtubeRetryAfterRef = useRef(new Map<string, number>());
   const youtubeController = useRef<YouTubeController | null>(null);
   const mediaCommandsRef = useRef<{ play: () => void; pause: () => void; seek: (seconds: number) => void } | null>(null);
   const [embeddedTrack, setEmbeddedTrack] = useState<UnifiedTrack | null>(null);
@@ -142,7 +142,11 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     if (track?.provider !== 'youtube_music' || !/^[A-Za-z0-9_-]{11}$/.test(track.providerTrackId)) return false;
     if (!embeddedRef.current) {
       embeddedRef.current = true;
-      youtubeRetryAfterRef.current = Date.now() + 120_000;
+      const retries = youtubeRetryAfterRef.current;
+      if (retries.size >= 100 && !retries.has(track.providerTrackId)) {
+        retries.delete(retries.keys().next().value!);
+      }
+      retries.set(track.providerTrackId, Date.now() + 30_000);
       audioEngine.stopAllEngines();
       audioEngine.syncExternalPlayback(track, false);
       setPlaybackError(null);
@@ -246,20 +250,22 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      // A failing resolver can take a long time on a sleeping free service.
-      // Let the browser use the visible player while that service recovers.
-      if (track.provider === 'youtube_music' && Date.now() < youtubeRetryAfterRef.current && useYouTubeFallback()) return;
+      // Avoid retrying a recently failed song without skipping direct playback
+      // for other songs in the queue.
+      if (track.provider === 'youtube_music' &&
+          Date.now() < (youtubeRetryAfterRef.current.get(track.providerTrackId) ?? 0) && useYouTubeFallback()) return;
 
       let fallbackTimer: number | undefined;
       if (track.provider === 'youtube_music') {
         fallbackTimer = window.setTimeout(() => {
           if (activeTrackRef.current === track) useYouTubeFallback();
-        }, 8000);
+        }, 15_000);
       }
 
       try {
         await audioEngine.playTrack(track, resolvedUrl || '');
         if (activeTrackRef.current !== track || embeddedRef.current) return;
+        if (track.provider === 'youtube_music') youtubeRetryAfterRef.current.delete(track.providerTrackId);
         startedTrackRef.current = track;
         consecutiveFailuresRef.current = 0;
         recordPlay(track);

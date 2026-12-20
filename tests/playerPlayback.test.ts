@@ -109,6 +109,26 @@ test('the visible player can be opened directly for a restored song', async () =
   } finally { await mounted.close(); }
 });
 
+test('a failed song does not prevent direct playback of the next song', async () => {
+  const mounted = await mountRestoredPlayer();
+  const next: UnifiedTrack = {
+    ...track,
+    internalId: 'youtube_music:bNCbFsObsk0',
+    providerTrackId: 'bNCbFsObsk0',
+    streamUrl: '/api/providers/youtube_music/stream/bNCbFsObsk0',
+  };
+  try {
+    rejectAudio = true;
+    await act(async () => { await player.togglePlay(); });
+    assert.equal(player!.isYouTubePlayerOpen, true);
+    rejectAudio = false;
+    await act(async () => { await player.playTrack(next); });
+    assert.equal(sources.at(-1), next.streamUrl);
+    assert.equal(player!.isYouTubePlayerOpen, false);
+    assert.equal(player!.isPlaying, true);
+  } finally { rejectAudio = false; await mounted.close(); }
+});
+
 after(async () => {
   const { getApps, deleteApp } = await import('firebase/app');
   await Promise.all(getApps().map(deleteApp));
