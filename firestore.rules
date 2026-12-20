@@ -34,7 +34,8 @@ service cloud.firestore {
         'spotify',
         'soundcloud',
         'apple_music',
-        'jiosaavn'
+        'jiosaavn',
+        'youtube_music'
       ];
     }
 

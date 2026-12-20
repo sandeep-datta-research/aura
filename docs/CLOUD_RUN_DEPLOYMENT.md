@@ -12,6 +12,19 @@ This repository includes a container build and a Cloud Run service template. It 
 
 ## Build and deploy
 
+### Install the separate InnerTubeX service
+
+Install the Google Cloud CLI, authenticate it, and run this from the repository root:
+
+```powershell
+gcloud auth login
+./deploy/install-innertubex.ps1 -ProjectId gen-lang-client-0991077567 -Region asia-south1
+```
+
+The script builds and deploys the JVM service without public invocation, creates a 48-byte random `innertubex-service-token` Secret Manager secret and version if needed, and attaches that secret to both services when AURA is already deployed. It creates a dedicated InnerTubeX runtime identity and grants each runtime identity access to this secret. It grants the AURA identity Cloud Run Invoker on InnerTubeX. In production, AURA uses the Cloud Run metadata identity endpoint to mint a short-lived IAM token; the shared secret is an additional check. Existing enabled secret versions are reused without rotation. If the AURA service is not deployed yet, copy the InnerTubeX HTTPS URL printed by the script into `INNERTUBEX_SERVICE_URL` before applying the AURA service template. The generated service-to-service token is never committed to this repository or printed by the script.
+
+Google Cloud project/API permissions, billing, domain setup, provider OAuth credentials, and regional availability still need to be in place. The provided project and region are deployment defaults only; choose a region appropriate for the service's users and data requirements.
+
 1. Replace placeholders in `deploy/cloudrun-service.yaml`: `PROJECT_NUMBER`, `PROJECT_ID`, `REGION`, and `APP_DOMAIN`.
 2. Create an Artifact Registry Docker repository named `aura`.
 3. Build and push the image:

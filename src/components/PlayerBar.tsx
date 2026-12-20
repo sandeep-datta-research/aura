@@ -13,6 +13,7 @@ import {
   SkipForward,
   Volume2,
   VolumeX,
+  Youtube,
 } from 'lucide-react';
 import { useAura } from '../context/AuraContext';
 import { usePlayer } from '../context/PlayerContext';
@@ -25,6 +26,8 @@ export function PlayerBar() {
     currentTrack,
     isPlaying,
     isBuffering,
+    isYouTubePlayerOpen,
+    openYouTubePlayer,
     currentTime,
     duration,
     volume,
@@ -91,6 +94,12 @@ export function PlayerBar() {
               <Heart className="w-4 h-4" fill={fav ? 'currentColor' : 'none'} />
             </button>
 
+            {currentTrack.provider === 'youtube_music' && !isYouTubePlayerOpen && (
+              <button type="button" onClick={openYouTubePlayer} aria-label="Open YouTube player" title="Open YouTube player"
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#A1A1AA] hover:text-white">
+                <Youtube className="w-5 h-5" />
+              </button>
+            )}
             <button
               type="button"
               onClick={togglePlay}
@@ -265,6 +274,12 @@ export function PlayerBar() {
 
         {/* Right: Queue, Volume, Expand */}
         <div className="w-[30%] flex items-center justify-end gap-2">
+          {currentTrack?.provider === 'youtube_music' && !isYouTubePlayerOpen && (
+            <button type="button" onClick={openYouTubePlayer} aria-label="Open YouTube player" title="Open YouTube player"
+              className="w-9 h-9 flex items-center justify-center rounded-lg text-[#A1A1AA] hover:text-white hover:bg-white/[0.06]">
+              <Youtube className="w-4 h-4" />
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setIsQueueOpen(!isQueueOpen)}

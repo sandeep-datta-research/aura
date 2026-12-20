@@ -76,6 +76,7 @@ const PLAYABILITY_RANK: Record<PlayabilityStatus, number> = {
 const PROVIDER_RANK: Record<ProviderId, number> = {
   local: 8,
   audius: 7,
+  youtube_music: 6.5,
   jamendo: 6,
   internet_archive: 5,
   jiosaavn: 4,

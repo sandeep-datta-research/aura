@@ -18,6 +18,9 @@ interface AudioEngineCallbacks {
   onError: (message: string) => void;
   onNext?: () => void;
   onPrev?: () => void;
+  onPlayCommand?: () => void;
+  onPauseCommand?: () => void;
+  onSeekCommand?: (seconds: number) => void;
 }
 
 declare global {
@@ -171,6 +174,11 @@ class AuraAudioEngine {
     this.registerMediaSessionHandlers();
   }
 
+  public syncExternalPlayback(track: UnifiedTrack, playing: boolean) {
+    this.updateMediaSessionMetadata(track);
+    this.syncMediaSessionPlaybackState(playing ? 'playing' : 'paused');
+  }
+
   public async playTrack(track: UnifiedTrack, resolvedUrl: string) {
     this.stopAllEngines();
     this.currentTrack = track;
@@ -318,10 +326,12 @@ class AuraAudioEngine {
     if (!('mediaSession' in navigator)) return;
     try {
       navigator.mediaSession.setActionHandler('play', () => {
-        this.resume().catch(() => {});
+        if (this.callbacks?.onPlayCommand) this.callbacks.onPlayCommand();
+        else this.resume().catch(() => {});
       });
       navigator.mediaSession.setActionHandler('pause', () => {
-        this.pause();
+        if (this.callbacks?.onPauseCommand) this.callbacks.onPauseCommand();
+        else this.pause();
       });
       navigator.mediaSession.setActionHandler('previoustrack', () => {
         this.callbacks?.onPrev?.();
@@ -331,7 +341,8 @@ class AuraAudioEngine {
       });
       navigator.mediaSession.setActionHandler('seekto', (details) => {
         if (typeof details.seekTime === 'number') {
-          this.seekTo(details.seekTime);
+          if (this.callbacks?.onSeekCommand) this.callbacks.onSeekCommand(details.seekTime);
+          else this.seekTo(details.seekTime);
         }
       });
     } catch {

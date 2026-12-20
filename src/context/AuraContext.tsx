@@ -110,6 +110,7 @@ const INITIAL_PROVIDERS: ProviderStatusMap = {
   apple_music: { connected: false, configured: false },
   soundcloud: { connected: false, configured: false },
   jiosaavn: { connected: false, configured: false },
+  youtube_music: { connected: false, configured: false },
 };
 
 interface AuraContextValue {
@@ -163,7 +164,7 @@ interface AuraContextValue {
   setPlaylistModalTrack: (track: UnifiedTrack | null) => void;
 }
 
-const AuraContext = createContext<AuraContextValue | null>(null);
+export const AuraContext = createContext<AuraContextValue | null>(null);
 
 export function AuraProvider({ children }: { children: React.ReactNode }) {
   const [authReady, setAuthReady] = useState(false);
